@@ -8,6 +8,7 @@ import {
   LogOut,
   ShieldCheck,
   Sparkles,
+  SquareArrowUp,
 } from 'lucide-react';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -100,6 +101,22 @@ export function NavUser() {
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            {user?.type === ACCOUNT_TYPE_ENUMS.EMPLOYER && (
+              <>
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    className=" cursor-pointer"
+                    onClick={() => {
+                      router.push('/recruiter/upgrade-plan');
+                    }}
+                  >
+                    <SquareArrowUp />
+                    Upgrade Plan
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuGroup>
               <DropdownMenuItem
                 className=" cursor-pointer"
