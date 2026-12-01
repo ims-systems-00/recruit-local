@@ -11,6 +11,8 @@
     "build": "pnpm clean && npx tsc",
     "postbuild": "ts-node scripts/postEsBuild.ts",
     "start:dev": "env-cmd -f ./.env.dev nodemon",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "start:docker": "docker-compose -f ../docker-compose.dev.yml up -d --build",
     "stop:docker": "docker compose -f ../docker-compose.dev.yml down",
     "seed:dev": "env-cmd -f ./.env.dev ts-node ./src/seeders/index.ts",
@@ -81,6 +83,7 @@
     "mammoth": "^1.12.2",
     "migrate-mongo": "^11.0.0",
     "moment": "^2.30.1",
+    "mongodb": "6.16.0",
     "mongoose": "^8.5.2",
     "mongoose-aggregate-paginate-v2": "^1.1.2",
     "mongoose-paginate-v2": "^1.8.3",
@@ -93,6 +96,7 @@
     "pizzip": "^3.2.0",
     "rimraf": "^6.0.1",
     "sharp": "^0.34.5",
+    "stripe": "^23.2.0",
     "uuid": "^11.0.2",
     "winston": "^3.13.1",
     "word-extractor": "^1.0.4"
@@ -116,10 +120,12 @@
     "@types/word-extractor": "^1.0.6",
     "add": "2.0.6",
     "env-cmd": "^10.1.0",
+    "mongodb-memory-server": "^10.4.3",
     "nodemon": "^3.1.4",
     "shelljs": "^0.8.5",
     "ts-node": "^10.9.2",
     "typescript": "^5.5.4",
+    "vitest": "^5.1.2",
     "yarn": "1.22.22"
   }
 }
