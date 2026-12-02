@@ -45,11 +45,12 @@ export interface TaxRateConfig {
   displayName: string;
   percentage: number;
   jurisdiction: string;
+  stripeTaxType: "vat" | "gst" | "sales_tax";
 }
 
 /** Prices are always exclusive of tax. Add a country here to sell there. */
 export const TAX_RATES: Record<string, TaxRateConfig> = {
-  GB: { displayName: "VAT", percentage: 20, jurisdiction: "United Kingdom" },
+  GB: { displayName: "VAT", percentage: 20, jurisdiction: "United Kingdom", stripeTaxType: "vat" },
 };
 
 export const getTaxMode = (): TAX_MODE => {
