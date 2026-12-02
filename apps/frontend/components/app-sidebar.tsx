@@ -36,6 +36,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import Image from 'next/image';
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { ACCOUNT_TYPE_ENUMS } from '@rl/types';
 import { useSession } from 'next-auth/react';
@@ -112,7 +113,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: session } = useSession();
   const user = session?.user;
 
-  const { state, toggleSidebar } = useSidebar();
+  const { state, isMobile, toggleSidebar } = useSidebar();
+  const isIconCollapsed = state === 'collapsed' && !isMobile;
 
   const navMain =
     user?.type === ACCOUNT_TYPE_ENUMS.CANDIDATE
@@ -121,36 +123,52 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
-        <SidebarMenuButton
-          size="lg"
-          className=" gap-spacing-sm data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-        >
-          <div
-            className={cn('min-w-8', state === 'collapsed' && 'cursor-pointer')}
-            onClick={() => {
-              state === 'collapsed' && toggleSidebar();
-            }}
+        <div className="flex h-12 w-full items-center justify-between gap-spacing-sm rounded-md p-2 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0!">
+          {isIconCollapsed ? (
+            <button
+              type="button"
+              aria-label="Open sidebar"
+              onClick={toggleSidebar}
+              className="flex min-w-8 cursor-pointer items-center justify-center rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            >
+              <Image
+                className="max-h-8 max-w-8"
+                alt="Recruit Local"
+                src={Logomark}
+                width={32}
+                height={32}
+              />
+            </button>
+          ) : (
+            <Link
+              href="/"
+              className="flex min-w-0 flex-1 items-center gap-spacing-sm rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            >
+              <div className="min-w-8 shrink-0">
+                <Image
+                  className="max-h-8 max-w-8"
+                  alt="Recruit Local"
+                  src={Logomark}
+                  width={32}
+                  height={32}
+                />
+              </div>
+              <div className="flex flex-1 flex-col gap-1 text-left group-data-[collapsible=icon]:hidden">
+                <span className="truncate text-label-sm font-label-sm-strong! text-text-gray-primary">
+                  Recruit Local
+                </span>
+                <span className="truncate text-label-xs text-text-gray-tertiary">
+                  Free Plan
+                </span>
+              </div>
+            </Link>
+          )}
+          <button
+            type="button"
+            aria-label="Toggle sidebar"
+            className="cursor-pointer shrink-0 rounded-md p-0.5 hover:bg-sidebar-accent group-data-[collapsible=icon]:hidden"
+            onClick={toggleSidebar}
           >
-            <Image
-              className={cn(
-                'max-h-8 max-w-8',
-                state === 'collapsed' && 'max-w-8',
-              )}
-              alt="Fav"
-              src={Logomark}
-              width={32}
-              height={32}
-            />
-          </div>
-          <div className="flex flex-col gap-1 flex-1 text-left ">
-            <span className="truncate text-label-sm font-label-sm-strong! text-text-gray-primary">
-              Recruit Local
-            </span>
-            <span className="truncate text-label-xs text-text-gray-tertiary">
-              Free Plan
-            </span>
-          </div>
-          <span className=" cursor-pointer" onClick={toggleSidebar}>
             <svg
               width="20"
               height="20"
@@ -173,8 +191,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 strokeLinejoin="round"
               />
             </svg>
-          </span>
-        </SidebarMenuButton>
+          </button>
+        </div>
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={navMain} />
