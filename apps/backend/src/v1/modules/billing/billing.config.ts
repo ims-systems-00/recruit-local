@@ -105,8 +105,33 @@ export interface CheckoutConfig {
 
 const getClientUrl = () => (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/$/, "");
 
+export const getBillingPageUrl = () => `${getClientUrl()}/recruiter/billing`;
+
 /** Where the Stripe billing portal sends the employer back to. */
-export const getPortalReturnUrl = () => process.env.BILLING_PORTAL_RETURN_URL || `${getClientUrl()}/recruiter/billing`;
+export const getPortalReturnUrl = () => process.env.BILLING_PORTAL_RETURN_URL || getBillingPageUrl();
+
+/** Days into the grace period on which a reminder email goes out. */
+export const getGraceReminderDays = () => {
+  const graceDays = getGracePeriodDays();
+  const days = (process.env.BILLING_GRACE_REMINDER_DAYS || "0,3,6")
+    .split(",")
+    .map((day) => Number(day.trim()))
+    .filter((day) => Number.isInteger(day) && day >= 0 && day < graceDays);
+  return [...new Set(days)].sort((a, b) => a - b);
+};
+
+export enum LIVE_ADVERTS_AFTER_GRACE {
+  KEEP = "keep",
+}
+
+// TODO(TBD-11): decide what happens to adverts already live when the grace period ends; only "keep" exists
+export const getLiveAdvertsAfterGrace = (): LIVE_ADVERTS_AFTER_GRACE => {
+  const value = process.env.BILLING_LIVE_ADVERTS_AFTER_GRACE || LIVE_ADVERTS_AFTER_GRACE.KEEP;
+  if (!Object.values(LIVE_ADVERTS_AFTER_GRACE).includes(value as LIVE_ADVERTS_AFTER_GRACE)) {
+    throw new Error(`BILLING_LIVE_ADVERTS_AFTER_GRACE must be one of ${Object.values(LIVE_ADVERTS_AFTER_GRACE)}.`);
+  }
+  return value as LIVE_ADVERTS_AFTER_GRACE;
+};
 
 export const getCheckoutConfig = (): CheckoutConfig => {
   const clientUrl = getClientUrl();

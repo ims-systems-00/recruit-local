@@ -7,14 +7,7 @@ import {
 } from "@rl/types";
 import { TIER_DISPLAY_NAMES } from "./billing.config";
 
-/**
- * Source of truth for what we sell. `pnpm --filter @rl/backend stripe:sync:dev` pushes it to the
- * database and Stripe.
- *
- * To change a price: mark the current version RETIRED, add the next version as ACTIVE, run the sync.
- * Existing subscribers stay on the old Stripe price. Never edit the amount of a synced version,
- * the sync refuses.
- */
+// what we sell; changing a price is described under "Billing (Stripe)" in the README
 
 // SaaS, business use
 export const DEFAULT_TAX_CODE = "txcd_10103001";

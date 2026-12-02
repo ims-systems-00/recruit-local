@@ -157,6 +157,18 @@ describe("subscription management", () => {
         },
       ]);
     });
+
+    it("still shows 24 invoices when some of the newest are drafts", async () => {
+      for (let i = 0; i < 30; i += 1) {
+        const status = i < 4 ? "draft" : "paid";
+        fake.invoiceStore.set(`in_${i}`, { id: `in_${i}`, customer: "cus_1", status, created: 1, total: 0 });
+      }
+
+      const invoices = await listInvoices(tenant(), deps());
+
+      expect(invoices).toHaveLength(24);
+      expect(invoices.every((invoice) => invoice.status === "paid")).toBe(true);
+    });
   });
 
   describe("createPortalSession", () => {

@@ -4,12 +4,7 @@ import { IFeatureInput } from "../../../models/feature.model";
 const { BRONZE, SILVER, GOLD, ENTERPRISE } = PLAN_TIER;
 const ALL_PLANS = [BRONZE, SILVER, GOLD, ENTERPRISE].map((tier) => ({ tier, value: null }));
 
-/**
- * Initial feature registry. The seeder only inserts missing keys, so a status an admin
- * has switched in the database is never overwritten.
- *
- * Live only when the feature exists in this repo; everything else is coming soon.
- */
+// only missing keys are seeded, so statuses an admin switched are kept
 export const FEATURE_SEED: IFeatureInput[] = [
   {
     key: "live_jobs",

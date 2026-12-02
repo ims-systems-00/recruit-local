@@ -1,0 +1,36 @@
+<%- include('./includes/head'); %>
+<%- include('./includes/content-start'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  We still haven't been able to take the payment for <%= payload.organisationName %>'s <%= payload.planName %> plan,
+  so its paid features are now paused. You can't post new adverts until the payment goes through.
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/spacer'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  Adverts that are already live stay up for now.
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/spacer'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  Update your payment method to switch everything back on straight away: &nbsp; <%- include("./includes/link", { link: payload.link }) %>
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/spacer'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  Kind regards,&nbsp;
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  Recruit Local Team
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/spacer'); %>
+
+<%- include('./includes/disclaimer'); %>
+
+<%- include('./includes/content-end'); %>
+<%- include('./includes/foot'); %>

@@ -1,7 +1,5 @@
 import Stripe from "stripe";
-import moment from "moment";
 import {
-  BILLING_INTERVAL,
   BILLING_PRICE_CODE,
   CATALOGUE_PRICE_STATUS,
   CHECKOUT_STATUS,
@@ -30,6 +28,7 @@ import {
   TIER_DISPLAY_NAMES,
 } from "./billing.config";
 import { calculateTax } from "./billing.tax";
+import { addMonths, periodMonths } from "./billing.utils";
 import { isBillingVerified } from "./billing.access";
 import { ensureStripeCustomer } from "./customer.service";
 import { findTaxRate, usesTaxRate } from "./stripe-setup.service";
@@ -52,8 +51,6 @@ interface Deps {
   now?: Date;
 }
 
-const addMonths = (date: Date, months: number) => moment.utc(date).add(months, "months").toDate();
-
 /** The active, synced version of a plan price. Anything else can't be bought. */
 export const getSellablePrice = async (priceCode: BILLING_PRICE_CODE) => {
   const price = await CataloguePrice.findOne({ priceCode, status: CATALOGUE_PRICE_STATUS.ACTIVE }).lean();
@@ -68,7 +65,6 @@ export const getQuote = async (
   const price = await getSellablePrice(priceCode);
   const { netAmount, taxAmount, grossAmount, taxPercentage } = calculateTax(price.unitAmount);
   const { termsVersion, termsUrl } = getCheckoutConfig();
-  const periodMonths = price.interval === BILLING_INTERVAL.YEAR ? 12 : 0;
 
   return {
     tier: price.tier,
@@ -83,7 +79,7 @@ export const getQuote = async (
     taxPercentage,
     taxIsEstimate: getTaxMode() !== TAX_MODE.TAX_RATE,
     startsAt: now.toISOString(),
-    renewsAt: addMonths(now, periodMonths).toISOString(),
+    renewsAt: addMonths(now, periodMonths(price.interval)).toISOString(),
     minimumTermMonths: price.minimumTermMonths,
     commitmentEndAt: price.minimumTermMonths ? addMonths(now, price.minimumTermMonths).toISOString() : null,
     terms: { version: termsVersion, url: termsUrl },

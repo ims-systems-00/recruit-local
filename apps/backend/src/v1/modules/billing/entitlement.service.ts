@@ -4,7 +4,7 @@ import { BillingSubscription, IBillingSubscriptionDoc } from "../../../models/bi
 import { PLAN_LIMITS } from "./billing.config";
 import { liveFeatureKeys } from "./feature.service";
 
-export const subscriptionAccess = (
+const subscriptionAccess = (
   subscription: Pick<IBillingSubscriptionDoc, "status" | "graceEndsAt"> | null,
   now = new Date()
 ): ENTITLEMENT_ACCESS => {
@@ -18,16 +18,31 @@ export const subscriptionAccess = (
   return ENTITLEMENT_ACCESS.PAYG;
 };
 
-/** Read-only plan limits for a tenant. Nothing enforces these yet. */
-export const getEntitlements = async (tenantId: string | Types.ObjectId, now = new Date()): Promise<Entitlements> => {
+const currentAccess = async (tenantId: string | Types.ObjectId, now: Date) => {
   const subscription = await BillingSubscription.findOne({
     tenantId,
     status: { $in: [SUBSCRIPTION_STATUS.ACTIVE, SUBSCRIPTION_STATUS.PAST_DUE] },
   })
     .sort({ currentPeriodEnd: -1 })
     .lean();
+  return { subscription, access: subscriptionAccess(subscription, now) };
+};
 
-  const access = subscriptionAccess(subscription, now);
+/** True while the tenant's plan is paid up or inside its grace period. */
+export const hasPaidAccess = async (tenantId: string | Types.ObjectId, now = new Date()) => {
+  const { access } = await currentAccess(tenantId, now);
+  return access === ENTITLEMENT_ACCESS.ACTIVE || access === ENTITLEMENT_ACCESS.GRACE;
+};
+
+/** False only once a failed payment's grace period is over. Not wired into job posting yet. */
+export const canCreateAdverts = async (tenantId: string | Types.ObjectId, now = new Date()) => {
+  const { access } = await currentAccess(tenantId, now);
+  return access !== ENTITLEMENT_ACCESS.BLOCKED;
+};
+
+/** Read-only plan limits for a tenant. Nothing enforces these yet. */
+export const getEntitlements = async (tenantId: string | Types.ObjectId, now = new Date()): Promise<Entitlements> => {
+  const { subscription, access } = await currentAccess(tenantId, now);
   const paying = access === ENTITLEMENT_ACCESS.ACTIVE || access === ENTITLEMENT_ACCESS.GRACE;
   const tier = paying ? subscription!.tier : PLAN_TIER.PAYG;
 

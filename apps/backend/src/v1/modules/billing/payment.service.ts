@@ -1,5 +1,4 @@
 import Stripe from "stripe";
-import moment from "moment";
 import { ClientSession } from "mongoose";
 import { PAYMENT_STATUS, PAYMENT_TYPE, SUBSCRIPTION_STATUS } from "@rl/types";
 import { logger } from "../../../common/helper/logger";
@@ -8,13 +7,8 @@ import { CataloguePrice } from "../../../models/catalogue-price.model";
 import { Payment } from "../../../models/payment.model";
 import { getGracePeriodDays } from "./billing.config";
 import { invoiceTaxAmount } from "./billing.dto";
-import {
-  fromUnix,
-  idOf,
-  prepareSubscriptionSync,
-  resolveTenantId,
-  retrieveSubscription,
-} from "./subscription-sync.service";
+import { addDays, fromUnix, idOf } from "./billing.utils";
+import { prepareSubscriptionSync, resolveTenantId, retrieveSubscription } from "./subscription-sync.service";
 
 type InvoiceOutcome = "paid" | "failed";
 
@@ -27,10 +21,7 @@ const nextPaymentStatus = (current: PAYMENT_STATUS | undefined, outcome: Invoice
   return outcome === "paid" ? PAYMENT_STATUS.PAID : PAYMENT_STATUS.FAILED;
 };
 
-/**
- * Records a Stripe invoice as a local payment (net, VAT, gross) and re-syncs its subscription.
- * A failed payment on a live subscription starts the grace period once; Stripe's retries don't extend it.
- */
+/** Records an invoice as a payment and re-syncs its subscription; a failure starts the grace period once. */
 export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now: Date, outcome: InvoiceOutcome) => {
   const invoice = await stripe.invoices.retrieve(invoiceId, { expand: ["payments"] });
   const details = invoice.parent?.subscription_details;
@@ -53,7 +44,7 @@ export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now:
   const chargeId = idOf(stripePayment?.payment.charge);
   const netAmount = invoice.total_excluding_tax ?? invoice.subtotal;
   const taxAmount = invoiceTaxAmount(invoice);
-  const graceEndsAt = moment.utc(now).add(getGracePeriodDays(), "days").toDate();
+  const graceEndsAt = addDays(now, getGracePeriodDays());
   const paidAt = fromUnix(invoice.status_transitions.paid_at) ?? now;
 
   return async (session: ClientSession) => {
@@ -93,7 +84,7 @@ export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now:
     if (outcome === "failed" && subscription?.status === SUBSCRIPTION_STATUS.PAST_DUE && !subscription.graceEndsAt) {
       await BillingSubscription.updateOne(
         { _id: subscription._id },
-        { $set: { pastDueAt: now, graceEndsAt } },
+        { $set: { pastDueAt: now, graceEndsAt, graceRemindersSent: [], gracePausedNotifiedAt: null } },
         { session }
       );
     }

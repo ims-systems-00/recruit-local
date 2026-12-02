@@ -178,6 +178,37 @@ describe("Stripe webhook", () => {
     });
   });
 
+  describe("checkout.session.expired", () => {
+    const checkoutRecord = (stripeSessionId: string, status: CHECKOUT_STATUS) =>
+      BillingCheckout.create({
+        tenantId,
+        userId: new Types.ObjectId(),
+        priceCode: BILLING_PRICE_CODE.SILVER_ANNUAL,
+        priceVersion: 1,
+        cataloguePriceId: new Types.ObjectId(),
+        termsVersion: "2026-12-01",
+        termsAcceptedAt: new Date(),
+        stripeSessionId,
+        status,
+      });
+
+    it("marks an abandoned checkout as expired", async () => {
+      await checkoutRecord("cs_test_1", CHECKOUT_STATUS.OPEN);
+      await send(event("checkout.session.expired", { id: "cs_test_1", object: "checkout.session" }));
+      expect((await BillingCheckout.findOne({ stripeSessionId: "cs_test_1" }).lean())?.status).toBe(
+        CHECKOUT_STATUS.EXPIRED
+      );
+    });
+
+    it("leaves a completed checkout alone", async () => {
+      await checkoutRecord("cs_test_1", CHECKOUT_STATUS.COMPLETED);
+      await send(event("checkout.session.expired", { id: "cs_test_1", object: "checkout.session" }));
+      expect((await BillingCheckout.findOne({ stripeSessionId: "cs_test_1" }).lean())?.status).toBe(
+        CHECKOUT_STATUS.COMPLETED
+      );
+    });
+  });
+
   describe("checkout.session.completed", () => {
     it("records Silver annual and completes the checkout", async () => {
       await BillingCheckout.create({
@@ -482,6 +513,7 @@ describe("Stripe webhook", () => {
 
     it("clears the grace period when the invoice is paid after all", async () => {
       await failRenewal();
+      await BillingSubscription.updateOne({ stripeSubscriptionId: "sub_1" }, { $set: { graceRemindersSent: [0, 3] } });
 
       await putSubscription({ status: "active" });
       await putInvoice();
@@ -491,6 +523,8 @@ describe("Stripe webhook", () => {
         status: SUBSCRIPTION_STATUS.ACTIVE,
         pastDueAt: null,
         graceEndsAt: null,
+        graceRemindersSent: [],
+        gracePausedNotifiedAt: null,
       });
       expect((await paymentDoc())?.status).toBe(PAYMENT_STATUS.PAID);
     });

@@ -2,7 +2,7 @@ import { AbilityAction, ISession } from "@rl/types";
 import { BillingAbilityBuilder, BillingAuthZEntity } from "@rl/authz";
 import { ForbiddenException } from "../../../common/helper/errors/api-error";
 
-/** Returns the session's tenant id when the user may do `action` on its billing, else throws 403. */
+/** Returns the tenant id if the user may do this to its billing, otherwise throws 403. */
 export const requireBillingTenant = (session: ISession, action = AbilityAction.Manage): string => {
   const { tenantId } = session;
   const ability = new BillingAbilityBuilder(session).getAbility();

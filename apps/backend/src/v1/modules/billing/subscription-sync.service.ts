@@ -1,13 +1,12 @@
 import Stripe from "stripe";
-import moment from "moment";
 import { ClientSession } from "mongoose";
 import { SUBSCRIPTION_STATUS } from "@rl/types";
 import { logger } from "../../../common/helper/logger";
-import { withTransaction } from "../../../common/helper/database-transaction";
 import { BillingAccount } from "../../../models/billing-account.model";
 import { BillingSubscription } from "../../../models/billing-subscription.model";
 import { CataloguePrice } from "../../../models/catalogue-price.model";
 import { LIVE_SUBSCRIPTION_STATUSES } from "./billing.config";
+import { addMonths, fromUnix, idOf, runInTransaction } from "./billing.utils";
 
 const STATUS_MAP: Record<string, SUBSCRIPTION_STATUS> = {
   active: SUBSCRIPTION_STATUS.ACTIVE,
@@ -22,10 +21,6 @@ const STATUS_MAP: Record<string, SUBSCRIPTION_STATUS> = {
 };
 
 export const mapSubscriptionStatus = (status: string) => STATUS_MAP[status] ?? SUBSCRIPTION_STATUS.INCOMPLETE;
-
-export const fromUnix = (seconds?: number | null) => (seconds ? new Date(seconds * 1000) : null);
-export const idOf = (value: string | { id: string } | null | undefined) =>
-  typeof value === "string" ? value : value?.id;
 
 /** Tenant from our metadata, or from the Stripe customer when metadata is missing. */
 export const resolveTenantId = async (metadata: Stripe.Metadata | null | undefined, customerId?: string) => {
@@ -65,10 +60,7 @@ const pendingChangeFields = async (subscription: Stripe.Subscription, currentPri
   return {};
 };
 
-/**
- * Everything needed to write a Stripe subscription locally, read outside the transaction.
- * Returns null for subscriptions that aren't ours (no tenant).
- */
+/** Reads what's needed outside the transaction; null for subscriptions that aren't ours. */
 export const prepareSubscriptionSync = async (subscription: Stripe.Subscription, syncedAt: Date) => {
   const tenantId = await resolveTenantId(subscription.metadata, idOf(subscription.customer));
   if (!tenantId) {
@@ -91,9 +83,7 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
   const currentPeriodEnd = fromUnix(item.current_period_end);
   const cancelAt = fromUnix(subscription.cancel_at) ?? (subscription.cancel_at_period_end ? currentPeriodEnd : null);
   const commitmentEndAt =
-    price.minimumTermMonths && currentPeriodStart
-      ? moment.utc(currentPeriodStart).add(price.minimumTermMonths, "months").toDate()
-      : null;
+    price.minimumTermMonths && currentPeriodStart ? addMonths(currentPeriodStart, price.minimumTermMonths) : null;
 
   const fields = {
     tenantId,
@@ -117,7 +107,9 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
     stripeSyncedAt: syncedAt,
     ...(await pendingChangeFields(subscription, stripePriceId)),
     // paid again, so any grace period is over
-    ...(status === SUBSCRIPTION_STATUS.ACTIVE ? { pastDueAt: null, graceEndsAt: null } : {}),
+    ...(status === SUBSCRIPTION_STATUS.ACTIVE
+      ? { pastDueAt: null, graceEndsAt: null, graceRemindersSent: [], gracePausedNotifiedAt: null }
+      : {}),
   };
 
   return async (session: ClientSession) => {
@@ -149,5 +141,5 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
 /** Writes a subscription Stripe just returned to us, so API responses don't wait for the webhook. */
 export const syncSubscriptionNow = async (subscription: Stripe.Subscription, syncedAt = new Date()) => {
   const apply = await prepareSubscriptionSync(subscription, syncedAt);
-  if (apply) await withTransaction(apply);
+  if (apply) await runInTransaction(apply);
 };

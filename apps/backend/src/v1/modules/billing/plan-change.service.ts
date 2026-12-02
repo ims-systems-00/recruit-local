@@ -1,7 +1,5 @@
 import Stripe from "stripe";
-import moment from "moment";
 import {
-  BILLING_INTERVAL,
   BILLING_PRICE_CODE,
   PLAN_CHANGE_KIND,
   PlanChangePreviewDto,
@@ -15,9 +13,10 @@ import { BillingPlanChange } from "../../../models/billing-plan-change.model";
 import { IBillingSubscriptionInput } from "../../../models/billing-subscription.model";
 import { getCheckoutConfig, TIER_DISPLAY_NAMES, TIER_RANK } from "./billing.config";
 import { invoiceTaxAmount } from "./billing.dto";
+import { addMonths, idOf, periodMonths, unix } from "./billing.utils";
 import { assertTermsAccepted, getSellablePrice, taxRateIdFor } from "./checkout.service";
-import { idOf, retrieveSubscription, syncSubscriptionNow } from "./subscription-sync.service";
-import { loadSubscriptionDto, requireCurrentSubscription, unix } from "./subscription.service";
+import { retrieveSubscription, syncSubscriptionNow } from "./subscription-sync.service";
+import { loadSubscriptionDto, requireCurrentSubscription } from "./subscription.service";
 
 export interface PlanChangeInput {
   priceCode: BILLING_PRICE_CODE;
@@ -41,11 +40,7 @@ interface Deps {
 // an older preview has to be redone, so the charge still matches what was shown
 const PREVIEW_VALID_SECONDS = 60 * 60;
 
-const addMonths = (date: Date, months: number) => moment.utc(date).add(months, "months").toDate();
-
 type SellablePrice = Awaited<ReturnType<typeof getSellablePrice>>;
-
-const periodMonths = (price: SellablePrice) => (price.interval === BILLING_INTERVAL.YEAR ? 12 : 0);
 
 const commitmentFrom = (start: Date, price: SellablePrice) =>
   price.minimumTermMonths ? addMonths(start, price.minimumTermMonths) : null;
@@ -124,7 +119,7 @@ export const previewPlanChange = async (
   return {
     ...base,
     effectiveAt: now.toISOString(),
-    renewsAt: addMonths(now, periodMonths(target)).toISOString(),
+    renewsAt: addMonths(now, periodMonths(target.interval)).toISOString(),
     commitmentEndAt: commitmentFrom(now, target)?.toISOString() ?? null,
     creditAmount: -credit,
     netAmount: preview.total_excluding_tax ?? preview.subtotal,

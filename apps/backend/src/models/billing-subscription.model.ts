@@ -32,6 +32,9 @@ export interface IBillingSubscriptionInput {
   pendingChange?: IPendingPlanChange | null;
   pastDueAt?: Date | null;
   graceEndsAt?: Date | null;
+  /** Grace-period days already emailed about, so the hourly sweep never repeats one. */
+  graceRemindersSent?: number[];
+  gracePausedNotifiedAt?: Date | null;
   stripeSubscriptionId: string;
   stripeCustomerId: string;
   stripePriceId?: string | null;
@@ -75,6 +78,8 @@ const billingSubscriptionSchema = new Schema<IBillingSubscriptionDoc>(
     pendingChange: { type: pendingChangeSchema, default: null },
     pastDueAt: { type: Date, default: null },
     graceEndsAt: { type: Date, default: null },
+    graceRemindersSent: { type: [Number], default: [] },
+    gracePausedNotifiedAt: { type: Date, default: null },
     stripeSubscriptionId: { type: String, required: true },
     stripeCustomerId: { type: String, required: true },
     stripePriceId: { type: String, default: null },

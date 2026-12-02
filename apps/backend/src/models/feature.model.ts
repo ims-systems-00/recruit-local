@@ -15,7 +15,7 @@ export interface IFeatureInput {
   description?: string | null;
   category?: string | null;
   status: FEATURE_STATUS;
-  /** Set for features whose per-plan value comes from PLAN_LIMITS; `plans` is ignored then. */
+  /** For features whose per-plan value comes from the plan limits, which then win over plans. */
   limitKey?: keyof PlanLimits | null;
   plans: IFeaturePlan[];
   sortOrder: number;

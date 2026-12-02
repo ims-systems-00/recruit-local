@@ -1,0 +1,43 @@
+<%- include('./includes/head'); %>
+<%- include('./includes/content-start'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  We couldn't take the payment for <%= payload.organisationName %>'s <%= payload.planName %> plan.
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/spacer'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  Your plan stays fully active until <strong><%= payload.graceEndsOn %></strong>
+  (<%= payload.daysLeft %> <%= payload.daysLeft === 1 ? 'day' : 'days' %> left). If the payment still hasn't gone through by then,
+  posting new adverts and other paid features will be paused until it does.
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/spacer'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  To keep everything running, update your payment method here: &nbsp; <%- include("./includes/link", { link: payload.link }) %>
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/spacer'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  If you've already updated it, you can ignore this email. We'll try the payment again automatically.
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/spacer'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  Kind regards,&nbsp;
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/paragraph-start'); %>
+  Recruit Local Team
+<%- include('./includes/paragraph-end'); %>
+
+<%- include('./includes/spacer'); %>
+
+<%- include('./includes/disclaimer'); %>
+
+<%- include('./includes/content-end'); %>
+<%- include('./includes/foot'); %>

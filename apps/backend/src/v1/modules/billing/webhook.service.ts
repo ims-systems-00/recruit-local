@@ -2,12 +2,12 @@ import Stripe from "stripe";
 import { ClientSession } from "mongoose";
 import { CHECKOUT_STATUS } from "@rl/types";
 import { getStripe } from "../../../.config/stripe";
-import { withTransaction } from "../../../common/helper/database-transaction";
 import { logger } from "../../../common/helper/logger";
 import { BillingCheckout } from "../../../models/billing-checkout.model";
 import { StripeEvent } from "../../../models/stripe-event.model";
-import { idOf, prepareSubscriptionSync, retrieveSubscription } from "./subscription-sync.service";
+import { prepareSubscriptionSync, retrieveSubscription } from "./subscription-sync.service";
 import { prepareInvoiceSync, prepareRefundSync } from "./payment.service";
+import { fromUnix, idOf, runInTransaction } from "./billing.utils";
 
 export interface WebhookDeps {
   stripe?: Stripe;
@@ -51,10 +51,23 @@ const onSubscription: Handler = async (event, ctx) => {
   return syncSubscriptionById(ctx, subscription.id);
 };
 
+// an abandoned checkout would otherwise show as open until the tenant starts another one
+const onCheckoutExpired: Handler = async (event) => {
+  const checkoutSession = event.data.object as Stripe.Checkout.Session;
+  return async (session) => {
+    await BillingCheckout.updateOne(
+      { stripeSessionId: checkoutSession.id, status: CHECKOUT_STATUS.OPEN },
+      { $set: { status: CHECKOUT_STATUS.EXPIRED } },
+      { session }
+    );
+  };
+};
+
 const HANDLERS: Partial<Record<Stripe.Event.Type, Handler>> = {
   "checkout.session.completed": onCheckoutSession,
   "checkout.session.async_payment_succeeded": onCheckoutSession,
   "checkout.session.async_payment_failed": onCheckoutSession,
+  "checkout.session.expired": onCheckoutExpired,
   "customer.subscription.created": onSubscription,
   "customer.subscription.updated": onSubscription,
   "customer.subscription.deleted": onSubscription,
@@ -65,10 +78,7 @@ const HANDLERS: Partial<Record<Stripe.Event.Type, Handler>> = {
   "charge.refunded": (event, ctx) => prepareRefundSync(ctx.stripe, (event.data.object as Stripe.Charge).id),
 };
 
-/**
- * Applies a verified Stripe event exactly once. The event id is stored in the same transaction
- * as its changes, so a retry after a failure re-runs it and a duplicate is skipped.
- */
+/** Applies a verified event once: its id is stored in the same transaction as its changes. */
 export const processStripeEvent = async (
   event: Stripe.Event,
   { stripe = getStripe(), now = new Date() }: WebhookDeps = {}
@@ -79,16 +89,9 @@ export const processStripeEvent = async (
   const apply = handler ? await handler(event, { stripe, now }) : null;
 
   try {
-    await withTransaction(async (session) => {
+    await runInTransaction(async (session) => {
       await StripeEvent.create(
-        [
-          {
-            eventId: event.id,
-            type: event.type,
-            livemode: event.livemode,
-            stripeCreatedAt: new Date(event.created * 1000),
-          },
-        ],
+        [{ eventId: event.id, type: event.type, livemode: event.livemode, stripeCreatedAt: fromUnix(event.created) }],
         { session }
       );
       if (apply) await apply(session);

@@ -19,7 +19,8 @@ import { getPortalReturnUrl, LIVE_SUBSCRIPTION_STATUSES } from "./billing.config
 import { toInvoiceDto, toSubscriptionDto } from "./billing.dto";
 import { getEntitlements } from "./entitlement.service";
 import { findPortalConfiguration } from "./stripe-setup.service";
-import { idOf, syncSubscriptionNow } from "./subscription-sync.service";
+import { syncSubscriptionNow } from "./subscription-sync.service";
+import { idOf, unix } from "./billing.utils";
 
 interface Deps {
   stripe?: Stripe;
@@ -27,8 +28,6 @@ interface Deps {
 }
 
 const INVOICE_LIMIT = 24;
-
-export const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 
 const findCurrentSubscription = (tenantId: string) =>
   BillingSubscription.findOne({ tenantId, status: { $in: LIVE_SUBSCRIPTION_STATUSES } })
@@ -62,8 +61,12 @@ export const listInvoices = async (tenantId: string, { stripe = getStripe() }: D
   const account = await BillingAccount.findOne({ tenantId }).lean();
   if (!account?.stripeCustomerId) return [];
 
-  const invoices = await stripe.invoices.list({ customer: account.stripeCustomerId, limit: INVOICE_LIMIT });
-  return invoices.data.filter((invoice) => invoice.status !== "draft").map(toInvoiceDto);
+  // drafts are dropped after fetching, so ask for a full page and trim
+  const invoices = await stripe.invoices.list({ customer: account.stripeCustomerId, limit: 100 });
+  return invoices.data
+    .filter((invoice) => invoice.status !== "draft")
+    .slice(0, INVOICE_LIMIT)
+    .map(toInvoiceDto);
 };
 
 /** Stripe-hosted page for payment methods, invoices and billing details. Plan changes go through our API. */
