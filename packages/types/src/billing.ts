@@ -151,6 +151,44 @@ export interface PricingResponseDto {
   plans: PricingPlanDto[];
 }
 
+/** Shown before the employer is sent to Stripe. Amounts in pence, dates ISO. */
+export interface CheckoutQuoteDto {
+  tier: PLAN_TIER;
+  name: string;
+  priceCode: BILLING_PRICE_CODE;
+  priceVersion: number;
+  interval: BILLING_INTERVAL;
+  currency: string;
+  netAmount: number;
+  taxAmount: number;
+  grossAmount: number;
+  taxPercentage: number;
+  /** True when Stripe Tax works out the final VAT from the billing address. */
+  taxIsEstimate: boolean;
+  startsAt: string;
+  renewsAt: string;
+  minimumTermMonths: number;
+  commitmentEndAt: string | null;
+  terms: { version: string | null; url: string | null };
+}
+
+export type CheckoutMethod = 'checkout' | 'invoice';
+
+export interface CheckoutResultDto {
+  method: CheckoutMethod;
+  /** Stripe-hosted page to redirect to. Null for invoice billing. */
+  url: string | null;
+  sessionId: string | null;
+  subscriptionId: string | null;
+}
+
+export interface CheckoutStatusDto {
+  status: CHECKOUT_STATUS;
+  priceCode: BILLING_PRICE_CODE;
+  /** Null until the webhook has recorded the subscription. */
+  subscription: { status: SUBSCRIPTION_STATUS; tier: PLAN_TIER; currentPeriodEnd: string | null } | null;
+}
+
 export interface FeatureComparisonDto {
   tiers: Array<{ tier: PLAN_TIER; name: string }>;
   features: Array<PricingFeatureDto & { plans: Partial<Record<PLAN_TIER, PlanFeatureCell>> }>;

@@ -12,6 +12,7 @@ export interface IBillingCheckoutInput {
   termsVersion: string;
   termsAcceptedAt: Date;
   status: CHECKOUT_STATUS;
+  /** Checkout session id, or the subscription id when billed by invoice. */
   stripeSessionId: string;
 }
 

@@ -79,6 +79,33 @@ export const getTaxMode = (): TAX_MODE => {
   return value as TAX_MODE;
 };
 
+const flag = (name: string) => process.env[name] === "true";
+
+export interface CheckoutConfig {
+  /** Null until the client gives us the terms; checkout refuses to run without them. */
+  termsVersion: string | null;
+  termsUrl: string | null;
+  successUrl: string;
+  cancelUrl: string;
+  bacsEnabled: boolean;
+  // TODO(TBD-13): who approves invoice/bank-transfer billing and on what terms
+  invoicePaymentsEnabled: boolean;
+  invoiceDaysUntilDue: number;
+}
+
+export const getCheckoutConfig = (): CheckoutConfig => {
+  const clientUrl = (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/$/, "");
+  return {
+    termsVersion: process.env.BILLING_TERMS_VERSION || null,
+    termsUrl: process.env.BILLING_TERMS_URL || null,
+    successUrl: process.env.BILLING_SUCCESS_URL || `${clientUrl}/recruiter/billing?checkout=success`,
+    cancelUrl: process.env.BILLING_CANCEL_URL || `${clientUrl}/recruiter/billing?checkout=cancelled`,
+    bacsEnabled: flag("STRIPE_ENABLE_BACS"),
+    invoicePaymentsEnabled: flag("BILLING_INVOICE_PAYMENTS_ENABLED"),
+    invoiceDaysUntilDue: Number(process.env.BILLING_INVOICE_DAYS_UNTIL_DUE || 30),
+  };
+};
+
 export const getTaxCountry = (): string => (process.env.BILLING_TAX_COUNTRY || "GB").toUpperCase();
 
 export const getTaxRate = (country = getTaxCountry()): TaxRateConfig => {

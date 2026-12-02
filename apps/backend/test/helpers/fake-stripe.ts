@@ -131,6 +131,62 @@ export class FakeStripe {
     },
   };
 
+  customerStore = new Map<string, Obj>();
+  private idempotent = new Map<string, Obj>();
+
+  customers = {
+    create: async (params: Obj, options: Obj = {}) => {
+      this.calls.push("customers.create");
+      const key = options.idempotencyKey;
+      if (key && this.idempotent.has(key)) return clone(this.idempotent.get(key)!);
+      const customer = { id: this.nextId("cus"), object: "customer", metadata: {}, ...clone(params) };
+      this.customerStore.set(customer.id, customer);
+      if (key) this.idempotent.set(key, customer);
+      return clone(customer);
+    },
+  };
+
+  checkoutSessionStore = new Map<string, Obj>();
+
+  checkout = {
+    sessions: {
+      create: async (params: Obj) => {
+        this.calls.push("checkout.sessions.create");
+        const id = this.nextId("cs_test");
+        const session = {
+          id,
+          object: "checkout.session",
+          status: "open",
+          url: `https://checkout.test/${id}`,
+          ...clone(params),
+        };
+        this.checkoutSessionStore.set(id, session);
+        return clone(session);
+      },
+      expire: async (id: string) => {
+        this.calls.push("checkout.sessions.expire");
+        const session = this.checkoutSessionStore.get(id);
+        if (!session) throw missing(id);
+        if (session.status !== "open") {
+          throw Object.assign(new Error(`Session ${id} is ${session.status}`), { code: "checkout_session_not_open" });
+        }
+        session.status = "expired";
+        return clone(session);
+      },
+    },
+  };
+
+  subscriptionStore = new Map<string, Obj>();
+
+  subscriptions = {
+    create: async (params: Obj) => {
+      this.calls.push("subscriptions.create");
+      const subscription = { id: this.nextId("sub"), object: "subscription", status: "active", ...clone(params) };
+      this.subscriptionStore.set(subscription.id, subscription);
+      return clone(subscription);
+    },
+  };
+
   tax = {
     settings: {
       retrieve: async () => {

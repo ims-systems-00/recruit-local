@@ -6,6 +6,31 @@ import { ControllerParams } from "../../../common/helper/handle-controller";
 import { ForbiddenException } from "../../../common/helper/errors/api-error";
 import { getFeatureComparison, getPricing } from "./billing.pricing";
 import { setFeatureStatus, toFeatureDto } from "./billing.features";
+import { getCheckoutStatus, getQuote, startCheckout } from "./billing.checkout";
+
+export const checkoutQuote = async ({ req }: ControllerParams) =>
+  new ApiResponse({
+    message: "Checkout summary.",
+    statusCode: StatusCodes.OK,
+    data: await getQuote(req.session, req.body.priceCode),
+    fieldName: "quote",
+  });
+
+export const checkout = async ({ req }: ControllerParams) =>
+  new ApiResponse({
+    message: "Checkout started.",
+    statusCode: StatusCodes.CREATED,
+    data: await startCheckout(req.session, req.body),
+    fieldName: "checkout",
+  });
+
+export const checkoutStatus = async ({ req }: ControllerParams) =>
+  new ApiResponse({
+    message: "Checkout status.",
+    statusCode: StatusCodes.OK,
+    data: await getCheckoutStatus(req.session, req.params.sessionId),
+    fieldName: "checkout",
+  });
 
 export const publicPricing = async (_params: ControllerParams) =>
   new ApiResponse({
