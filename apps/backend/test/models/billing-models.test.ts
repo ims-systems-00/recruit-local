@@ -85,9 +85,9 @@ describe("billing models", () => {
     it("allows only one active version per price code", async () => {
       await CataloguePrice.create(price({ version: 1, status: CATALOGUE_PRICE_STATUS.ACTIVE }));
       await CataloguePrice.create(price({ version: 2, status: CATALOGUE_PRICE_STATUS.DRAFT }));
-      await expect(
-        CataloguePrice.create(price({ version: 3, status: CATALOGUE_PRICE_STATUS.ACTIVE }))
-      ).rejects.toThrow(DUPLICATE_KEY);
+      await expect(CataloguePrice.create(price({ version: 3, status: CATALOGUE_PRICE_STATUS.ACTIVE }))).rejects.toThrow(
+        DUPLICATE_KEY
+      );
     });
 
     it("keeps retired versions next to the active one", async () => {

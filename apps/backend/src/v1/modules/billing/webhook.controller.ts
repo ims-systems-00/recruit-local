@@ -2,7 +2,7 @@ import Stripe from "stripe";
 import { NextFunction, Request, Response } from "express";
 import { getStripeWebhookSecret } from "../../../.config/stripe";
 import { logger } from "../../../common/helper/logger";
-import { processStripeEvent, WebhookDeps } from "./billing.webhook.events";
+import { processStripeEvent, WebhookDeps } from "./webhook.service";
 
 // Stripe's default; anything signed earlier is treated as a replay
 const SIGNATURE_TOLERANCE_SECONDS = 300;

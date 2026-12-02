@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { ENTITLEMENT_ACCESS, Entitlements, PLAN_TIER, SUBSCRIPTION_STATUS } from "@rl/types";
 import { BillingSubscription, IBillingSubscriptionDoc } from "../../../models/billing-subscription.model";
 import { PLAN_LIMITS } from "./billing.config";
-import { liveFeatureKeys } from "./billing.features";
+import { liveFeatureKeys } from "./feature.service";
 
 export const subscriptionAccess = (
   subscription: Pick<IBillingSubscriptionDoc, "status" | "graceEndsAt"> | null,
@@ -19,10 +19,7 @@ export const subscriptionAccess = (
 };
 
 /** Read-only plan limits for a tenant. Nothing enforces these yet. */
-export const getEntitlements = async (
-  tenantId: string | Types.ObjectId,
-  now = new Date()
-): Promise<Entitlements> => {
+export const getEntitlements = async (tenantId: string | Types.ObjectId, now = new Date()): Promise<Entitlements> => {
   const subscription = await BillingSubscription.findOne({
     tenantId,
     status: { $in: [SUBSCRIPTION_STATUS.ACTIVE, SUBSCRIPTION_STATUS.PAST_DUE] },

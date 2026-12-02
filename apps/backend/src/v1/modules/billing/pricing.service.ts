@@ -12,7 +12,7 @@ import { CataloguePrice, ICataloguePriceDoc } from "../../../models/catalogue-pr
 import { BILLING_CURRENCY, getTaxRate, KEY_FEATURE_KEYS, PRICING_PLANS, TIER_DISPLAY_NAMES } from "./billing.config";
 import { CATALOGUE_PRODUCTS } from "./billing.catalogue.data";
 import { calculateTax } from "./billing.tax";
-import { listFeatures, planCell, toFeatureDto } from "./billing.features";
+import { listFeatures, planCell, toFeatureDto } from "./feature.service";
 
 type PriceDoc = Pick<ICataloguePriceDoc, "priceCode" | "status" | "unitAmount" | "interval" | "minimumTermMonths"> & {
   stripePriceId?: string | null;

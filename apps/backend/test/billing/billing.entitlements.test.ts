@@ -12,7 +12,7 @@ import {
 import { useTestDb } from "../helpers/db";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
 import { Feature } from "../../src/models/feature.model";
-import { getEntitlements } from "../../src/v1/modules/billing/billing.entitlements";
+import { getEntitlements } from "../../src/v1/modules/billing/entitlement.service";
 import { PLAN_LIMITS } from "../../src/v1/modules/billing/billing.config";
 
 const NOW = new Date("2027-03-01T12:00:00Z");

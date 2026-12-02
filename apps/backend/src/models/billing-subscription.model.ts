@@ -25,6 +25,8 @@ export interface IBillingSubscriptionInput {
   currentPeriodEnd?: Date | null;
   commitmentEndAt?: Date | null;
   cancelAtPeriodEnd?: boolean;
+  /** When a cancelled plan actually ends; later than the period end if a commitment runs longer. */
+  cancelAt?: Date | null;
   canceledAt?: Date | null;
   endedAt?: Date | null;
   pendingChange?: IPendingPlanChange | null;
@@ -67,6 +69,7 @@ const billingSubscriptionSchema = new Schema<IBillingSubscriptionDoc>(
     currentPeriodEnd: { type: Date, default: null },
     commitmentEndAt: { type: Date, default: null },
     cancelAtPeriodEnd: { type: Boolean, default: false },
+    cancelAt: { type: Date, default: null },
     canceledAt: { type: Date, default: null },
     endedAt: { type: Date, default: null },
     pendingChange: { type: pendingChangeSchema, default: null },

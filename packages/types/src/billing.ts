@@ -189,6 +189,57 @@ export interface CheckoutStatusDto {
   subscription: { status: SUBSCRIPTION_STATUS; tier: PLAN_TIER; currentPeriodEnd: string | null } | null;
 }
 
+/** The tenant's plan as the billing page shows it. Dates ISO. */
+export interface SubscriptionDto {
+  id: string;
+  tier: PLAN_TIER;
+  name: string;
+  priceCode: BILLING_PRICE_CODE;
+  priceVersion: number;
+  interval: BILLING_INTERVAL;
+  status: SUBSCRIPTION_STATUS;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  /** Null once the plan is set to cancel. */
+  renewsAt: string | null;
+  commitmentEndAt: string | null;
+  cancelAtPeriodEnd: boolean;
+  /** When a cancelled plan stops; never before commitmentEndAt. */
+  endsAt: string | null;
+  pastDueAt: string | null;
+  graceEndsAt: string | null;
+  pendingChange: { tier: PLAN_TIER; name: string; priceCode: BILLING_PRICE_CODE; effectiveAt: string } | null;
+}
+
+export interface BillingOverviewDto {
+  subscription: SubscriptionDto | null;
+  entitlements: Entitlements;
+}
+
+export interface InvoiceDto {
+  id: string;
+  number: string | null;
+  status: string | null;
+  createdAt: string;
+  currency: string;
+  netAmount: number;
+  taxAmount: number;
+  grossAmount: number;
+  amountPaid: number;
+  hostedInvoiceUrl: string | null;
+  pdfUrl: string | null;
+}
+
+export interface PortalSessionDto {
+  url: string;
+}
+
+export interface CancelSubscriptionResultDto {
+  subscription: SubscriptionDto;
+  /** True when cancelling also dropped a scheduled downgrade. */
+  droppedPendingChange: boolean;
+}
+
 export interface FeatureComparisonDto {
   tiers: Array<{ tier: PLAN_TIER; name: string }>;
   features: Array<PricingFeatureDto & { plans: Partial<Record<PLAN_TIER, PlanFeatureCell>> }>;

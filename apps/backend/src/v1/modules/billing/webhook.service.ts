@@ -6,8 +6,8 @@ import { withTransaction } from "../../../common/helper/database-transaction";
 import { logger } from "../../../common/helper/logger";
 import { BillingCheckout } from "../../../models/billing-checkout.model";
 import { StripeEvent } from "../../../models/stripe-event.model";
-import { idOf, prepareSubscriptionSync } from "./billing.subscription.sync";
-import { prepareInvoiceSync, prepareRefundSync } from "./billing.payments";
+import { idOf, prepareSubscriptionSync } from "./subscription-sync.service";
+import { prepareInvoiceSync, prepareRefundSync } from "./payment.service";
 
 export interface WebhookDeps {
   stripe?: Stripe;

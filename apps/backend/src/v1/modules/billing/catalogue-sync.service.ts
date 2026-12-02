@@ -11,7 +11,7 @@ import {
   stripeProductId,
   validateCatalogue,
 } from "./billing.catalogue.data";
-import { ensurePortalConfiguration, ensureTaxRate, SyncAction } from "./billing.stripe-setup";
+import { ensurePortalConfiguration, ensureTaxRate, SyncAction } from "./stripe-setup.service";
 
 export interface SyncOptions {
   stripe?: Stripe;
@@ -232,9 +232,7 @@ export const syncCatalogue = async ({
   const ordered = [...entries].sort((a, b) => SYNC_ORDER[a.status] - SYNC_ORDER[b.status]);
   for (const entry of ordered) {
     const product = productsByCode.get(entry.productCode)!;
-    actions.push(
-      await syncPrice(stripe, entry, product, productExists.get(entry.productCode) ?? false, apply, now)
-    );
+    actions.push(await syncPrice(stripe, entry, product, productExists.get(entry.productCode) ?? false, apply, now));
   }
 
   actions.push(await ensureTaxRate(stripe, apply));

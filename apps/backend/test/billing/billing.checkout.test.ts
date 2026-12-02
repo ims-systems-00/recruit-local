@@ -19,13 +19,18 @@ import { BillingAccount } from "../../src/models/billing-account.model";
 import { BillingCheckout } from "../../src/models/billing-checkout.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
 import { CataloguePrice } from "../../src/models/catalogue-price.model";
-import { syncCatalogue } from "../../src/v1/modules/billing/billing.catalogue.sync";
+import { syncCatalogue } from "../../src/v1/modules/billing/catalogue-sync.service";
 import {
   getCheckoutStatus,
   getQuote,
   startCheckout,
   StartCheckoutInput,
-} from "../../src/v1/modules/billing/billing.checkout";
+} from "../../src/v1/modules/billing/checkout.service";
+import {
+  checkout as checkoutController,
+  checkoutQuote,
+  checkoutStatus,
+} from "../../src/v1/modules/billing/billing.controller";
 import { checkoutBodySchema } from "../../src/v1/modules/billing/billing.validation";
 
 const NOW = new Date("2026-12-15T10:00:00Z");
@@ -60,7 +65,10 @@ describe("checkout", () => {
   });
 
   const deps = () => ({ stripe: fake.asStripe(), now: NOW });
-  const checkout = (s = session(), i = input()) => startCheckout(s, i, deps());
+  const checkout = (i = input()) =>
+    startCheckout({ tenantId: tenantId.toString(), userId: userId.toString(), input: i }, deps());
+  const request = (s: ISession, body: object = {}, params: object = {}) =>
+    ({ req: { session: s, body, params } }) as never;
   const onlySession = () => [...fake.checkoutSessionStore.values()][0];
   const silverPriceId = async () =>
     (await CataloguePrice.findOne({ priceCode: BILLING_PRICE_CODE.SILVER_ANNUAL }).lean())!.stripePriceId;
@@ -81,7 +89,7 @@ describe("checkout", () => {
 
   describe("getQuote", () => {
     it("summarises Silver annual before payment", async () => {
-      const quote = await getQuote(session(), BILLING_PRICE_CODE.SILVER_ANNUAL, { now: NOW });
+      const quote = await getQuote(BILLING_PRICE_CODE.SILVER_ANNUAL, { now: NOW });
       expect(quote).toEqual({
         tier: PLAN_TIER.SILVER,
         name: "Silver",
@@ -103,18 +111,18 @@ describe("checkout", () => {
     });
 
     it("shows Gold at £7,185.60 with the 12-month commitment", async () => {
-      const quote = await getQuote(session(), BILLING_PRICE_CODE.GOLD_ANNUAL, { now: NOW });
+      const quote = await getQuote(BILLING_PRICE_CODE.GOLD_ANNUAL, { now: NOW });
       expect(quote).toMatchObject({ grossAmount: 718560, minimumTermMonths: 12, commitmentEndAt: ONE_YEAR_LATER });
     });
 
     it("marks VAT as exact in tax rate mode", async () => {
       process.env.STRIPE_TAX_MODE = "tax_rate";
-      const quote = await getQuote(session(), BILLING_PRICE_CODE.BRONZE_ANNUAL, { now: NOW });
+      const quote = await getQuote(BILLING_PRICE_CODE.BRONZE_ANNUAL, { now: NOW });
       expect(quote).toMatchObject({ grossAmount: 142560, taxIsEstimate: false });
     });
 
     it("refuses a price that isn't on sale", async () => {
-      await expect(getQuote(session(), BILLING_PRICE_CODE.ADVERT)).rejects.toMatchObject({ httpStatusCode: 400 });
+      await expect(getQuote(BILLING_PRICE_CODE.ADVERT)).rejects.toMatchObject({ httpStatusCode: 400 });
     });
   });
 
@@ -207,12 +215,12 @@ describe("checkout", () => {
     });
 
     it("refuses without accepting the terms", async () => {
-      await expect(checkout(session(), input({ acceptTerms: false }))).rejects.toMatchObject({ httpStatusCode: 400 });
+      await expect(checkout(input({ acceptTerms: false }))).rejects.toMatchObject({ httpStatusCode: 400 });
       expect(fake.calls).not.toContain("checkout.sessions.create");
     });
 
     it("refuses an out-of-date terms version", async () => {
-      await expect(checkout(session(), input({ termsVersion: "2025-01-01" }))).rejects.toMatchObject({
+      await expect(checkout(input({ termsVersion: "2025-01-01" }))).rejects.toMatchObject({
         httpStatusCode: 409,
       });
     });
@@ -243,10 +251,10 @@ describe("checkout", () => {
       ["tenant member", () => session(ACCOUNT_TYPE_ENUMS.EMPLOYER, USER_ROLE_ENUMS.MEMBER)],
       ["employer without a tenant", () => session(ACCOUNT_TYPE_ENUMS.EMPLOYER, USER_ROLE_ENUMS.ADMIN, null)],
     ])("gives a %s no payment path", async (_label, makeSession) => {
-      await expect(checkout(makeSession())).rejects.toMatchObject({ httpStatusCode: 403 });
-      await expect(getQuote(makeSession(), BILLING_PRICE_CODE.SILVER_ANNUAL)).rejects.toMatchObject({
-        httpStatusCode: 403,
-      });
+      await expect(checkoutController(request(makeSession(), input()))).rejects.toMatchObject({ httpStatusCode: 403 });
+      await expect(
+        checkoutQuote(request(makeSession(), { priceCode: BILLING_PRICE_CODE.SILVER_ANNUAL }))
+      ).rejects.toMatchObject({ httpStatusCode: 403 });
       expect(fake.calls).not.toContain("customers.create");
       expect(fake.calls).not.toContain("checkout.sessions.create");
     });
@@ -254,23 +262,19 @@ describe("checkout", () => {
 
   describe("invoice billing (TBD-13)", () => {
     it("is off by default", async () => {
-      await expect(checkout(session(), input({ paymentMethod: "invoice" }))).rejects.toMatchObject({
-        httpStatusCode: 403,
-      });
+      await expect(checkout(input({ paymentMethod: "invoice" }))).rejects.toMatchObject({ httpStatusCode: 403 });
     });
 
     it("needs the tenant to be approved even when switched on", async () => {
       process.env.BILLING_INVOICE_PAYMENTS_ENABLED = "true";
-      await expect(checkout(session(), input({ paymentMethod: "invoice" }))).rejects.toMatchObject({
-        httpStatusCode: 403,
-      });
+      await expect(checkout(input({ paymentMethod: "invoice" }))).rejects.toMatchObject({ httpStatusCode: 403 });
     });
 
     it("creates an invoiced subscription for an approved tenant", async () => {
       process.env.BILLING_INVOICE_PAYMENTS_ENABLED = "true";
       await BillingAccount.create({ tenantId, invoiceBillingApproved: true });
 
-      const result = await checkout(session(), input({ paymentMethod: "invoice" }));
+      const result = await checkout(input({ paymentMethod: "invoice" }));
 
       const subscription = [...fake.subscriptionStore.values()][0];
       expect(result).toEqual({ method: "invoice", url: null, sessionId: null, subscriptionId: subscription.id });
@@ -283,20 +287,30 @@ describe("checkout", () => {
   describe("getCheckoutStatus", () => {
     it("reports an open checkout with no subscription yet", async () => {
       const { sessionId } = await checkout();
-      const status = await getCheckoutStatus(session(), sessionId!);
+      const status = await getCheckoutStatus(tenantId.toString(), sessionId!);
       expect(status).toEqual({ status: CHECKOUT_STATUS.OPEN, priceCode: "RL-SI-A", subscription: null });
     });
 
     it("lets a tenant member check it", async () => {
       const { sessionId } = await checkout();
-      const status = await getCheckoutStatus(session(ACCOUNT_TYPE_ENUMS.EMPLOYER, USER_ROLE_ENUMS.MEMBER), sessionId!);
-      expect(status.status).toBe(CHECKOUT_STATUS.OPEN);
+      const member = session(ACCOUNT_TYPE_ENUMS.EMPLOYER, USER_ROLE_ENUMS.MEMBER);
+      const response = await checkoutStatus(request(member, {}, { sessionId }));
+      expect(response.checkout.status).toBe(CHECKOUT_STATUS.OPEN);
+    });
+
+    it("refuses a candidate", async () => {
+      const { sessionId } = await checkout();
+      const candidate = session(ACCOUNT_TYPE_ENUMS.CANDIDATE, undefined as never, null);
+      await expect(checkoutStatus(request(candidate, {}, { sessionId }))).rejects.toMatchObject({
+        httpStatusCode: 403,
+      });
     });
 
     it("hides another tenant's checkout", async () => {
       const { sessionId } = await checkout();
-      const other = session(ACCOUNT_TYPE_ENUMS.EMPLOYER, USER_ROLE_ENUMS.ADMIN, new Types.ObjectId());
-      await expect(getCheckoutStatus(other, sessionId!)).rejects.toMatchObject({ httpStatusCode: 404 });
+      await expect(getCheckoutStatus(new Types.ObjectId().toString(), sessionId!)).rejects.toMatchObject({
+        httpStatusCode: 404,
+      });
     });
   });
 

@@ -4,39 +4,17 @@ import { FeatureAbilityBuilder, FeatureAuthZEntity } from "@rl/authz";
 import { ApiResponse } from "../../../common/helper/response/api-response";
 import { ControllerParams } from "../../../common/helper/handle-controller";
 import { ForbiddenException } from "../../../common/helper/errors/api-error";
-import { getFeatureComparison, getPricing } from "./billing.pricing";
-import { setFeatureStatus, toFeatureDto } from "./billing.features";
-import { getCheckoutStatus, getQuote, startCheckout } from "./billing.checkout";
-
-export const checkoutQuote = async ({ req }: ControllerParams) =>
-  new ApiResponse({
-    message: "Checkout summary.",
-    statusCode: StatusCodes.OK,
-    data: await getQuote(req.session, req.body.priceCode),
-    fieldName: "quote",
-  });
-
-export const checkout = async ({ req }: ControllerParams) =>
-  new ApiResponse({
-    message: "Checkout started.",
-    statusCode: StatusCodes.CREATED,
-    data: await startCheckout(req.session, req.body),
-    fieldName: "checkout",
-  });
-
-export const checkoutStatus = async ({ req }: ControllerParams) =>
-  new ApiResponse({
-    message: "Checkout status.",
-    statusCode: StatusCodes.OK,
-    data: await getCheckoutStatus(req.session, req.params.sessionId),
-    fieldName: "checkout",
-  });
+import { requireBillingTenant } from "./billing.access";
+import * as pricingService from "./pricing.service";
+import * as featureService from "./feature.service";
+import * as checkoutService from "./checkout.service";
+import * as subscriptionService from "./subscription.service";
 
 export const publicPricing = async (_params: ControllerParams) =>
   new ApiResponse({
     message: "Pricing retrieved.",
     statusCode: StatusCodes.OK,
-    data: await getPricing(),
+    data: await pricingService.getPricing(),
     fieldName: "pricing",
   });
 
@@ -44,7 +22,7 @@ export const publicFeatureComparison = async (_params: ControllerParams) =>
   new ApiResponse({
     message: "Feature comparison retrieved.",
     statusCode: StatusCodes.OK,
-    data: await getFeatureComparison(),
+    data: await pricingService.getFeatureComparison(),
     fieldName: "comparison",
   });
 
@@ -54,12 +32,100 @@ export const updateFeature = async ({ req }: ControllerParams) => {
     throw new ForbiddenException("Only platform admins can change feature status.");
   }
 
-  const feature = await setFeatureStatus(req.params.key, req.body.status);
+  const feature = await featureService.setFeatureStatus(req.params.key, req.body.status);
 
   return new ApiResponse({
     message: "Feature updated.",
     statusCode: StatusCodes.OK,
-    data: toFeatureDto(feature),
+    data: featureService.toFeatureDto(feature),
     fieldName: "feature",
+  });
+};
+
+export const checkoutQuote = async ({ req }: ControllerParams) => {
+  requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Checkout summary.",
+    statusCode: StatusCodes.OK,
+    data: await checkoutService.getQuote(req.body.priceCode),
+    fieldName: "quote",
+  });
+};
+
+export const checkout = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Checkout started.",
+    statusCode: StatusCodes.CREATED,
+    data: await checkoutService.startCheckout({ tenantId, userId: req.session.user._id!, input: req.body }),
+    fieldName: "checkout",
+  });
+};
+
+export const checkoutStatus = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session, AbilityAction.Read);
+
+  return new ApiResponse({
+    message: "Checkout status.",
+    statusCode: StatusCodes.OK,
+    data: await checkoutService.getCheckoutStatus(tenantId, req.params.sessionId),
+    fieldName: "checkout",
+  });
+};
+
+export const billingOverview = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session, AbilityAction.Read);
+
+  return new ApiResponse({
+    message: "Billing overview.",
+    statusCode: StatusCodes.OK,
+    data: await subscriptionService.getOverview(tenantId),
+    fieldName: "billing",
+  });
+};
+
+export const invoices = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session, AbilityAction.Read);
+
+  return new ApiResponse({
+    message: "Invoices retrieved.",
+    statusCode: StatusCodes.OK,
+    data: await subscriptionService.listInvoices(tenantId),
+    fieldName: "invoices",
+  });
+};
+
+export const billingPortal = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Billing portal session created.",
+    statusCode: StatusCodes.CREATED,
+    data: await subscriptionService.createPortalSession(tenantId),
+    fieldName: "portal",
+  });
+};
+
+export const cancelSubscription = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Plan set to cancel.",
+    statusCode: StatusCodes.OK,
+    data: await subscriptionService.cancelSubscription(tenantId),
+    fieldName: "cancellation",
+  });
+};
+
+export const keepSubscription = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Plan kept.",
+    statusCode: StatusCodes.OK,
+    data: await subscriptionService.keepSubscription(tenantId),
+    fieldName: "subscription",
   });
 };

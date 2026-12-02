@@ -17,7 +17,7 @@ import { CORS_ORIGIN } from "./common/constants";
 import { setupApiRoutes } from "./v1/routes/api-routes";
 import { setupAgenda } from "./agenda";
 import { initBullBoard } from "./.config/bull-board";
-import { createStripeWebhookHandler } from "./v1/modules/billing/billing.webhook";
+import { createStripeWebhookHandler } from "./v1/modules/billing/webhook.controller";
 
 export const app = express();
 

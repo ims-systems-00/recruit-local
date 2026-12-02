@@ -191,6 +191,33 @@ export class FakeStripe {
       this.subscriptionStore.set(subscription.id, subscription);
       return clone(subscription);
     },
+    update: async (id: string, params: Obj) => {
+      this.calls.push("subscriptions.update");
+      const subscription = this.subscriptionStore.get(id);
+      if (!subscription) throw missing(id);
+      const cancelling = "cancel_at" in params || "cancel_at_period_end" in params;
+      if (cancelling && subscription.schedule) {
+        throw new Error(`Subscription ${id} is managed by schedule ${subscription.schedule}; release it first.`);
+      }
+      const { cancel_at, ...rest } = clone(params);
+      if (cancel_at !== undefined) {
+        subscription.cancel_at = cancel_at === "" ? null : cancel_at;
+        subscription.cancel_at_period_end = false;
+      }
+      if (rest.cancel_at_period_end !== undefined) subscription.cancel_at = null;
+      Object.assign(subscription, rest);
+      return clone(subscription);
+    },
+  };
+
+  subscriptionSchedules = {
+    release: async (id: string) => {
+      this.calls.push("subscriptionSchedules.release");
+      for (const subscription of this.subscriptionStore.values()) {
+        if (subscription.schedule === id) subscription.schedule = null;
+      }
+      return { id, object: "subscription_schedule", status: "released" };
+    },
   };
 
   invoiceStore = new Map<string, Obj>();
@@ -203,6 +230,11 @@ export class FakeStripe {
       const invoice = this.invoiceStore.get(id);
       if (!invoice) throw missing(id);
       return clone(invoice);
+    },
+    list: (params: Obj = {}) => {
+      this.calls.push("invoices.list");
+      const items = [...this.invoiceStore.values()].filter((i) => !params.customer || i.customer === params.customer);
+      return list(items.map(clone));
     },
   };
 
@@ -256,6 +288,13 @@ export class FakeStripe {
         if (!config) throw missing(id);
         Object.assign(config, clone(params));
         return clone(config);
+      },
+    },
+    sessions: {
+      create: async (params: Obj) => {
+        this.calls.push("billingPortal.sessions.create");
+        const id = this.nextId("bps");
+        return { id, object: "billing_portal.session", url: `https://billing.test/${id}`, ...clone(params) };
       },
     },
   };

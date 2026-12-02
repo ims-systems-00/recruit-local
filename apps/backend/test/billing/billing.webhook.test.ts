@@ -24,10 +24,10 @@ import { BillingSubscription } from "../../src/models/billing-subscription.model
 import { CataloguePrice } from "../../src/models/catalogue-price.model";
 import { StripeEvent } from "../../src/models/stripe-event.model";
 import { Payment } from "../../src/models/payment.model";
-import { syncCatalogue } from "../../src/v1/modules/billing/billing.catalogue.sync";
-import { createStripeWebhookHandler } from "../../src/v1/modules/billing/billing.webhook";
-import { processStripeEvent, WebhookDeps } from "../../src/v1/modules/billing/billing.webhook.events";
-import { getEntitlements } from "../../src/v1/modules/billing/billing.entitlements";
+import { syncCatalogue } from "../../src/v1/modules/billing/catalogue-sync.service";
+import { createStripeWebhookHandler } from "../../src/v1/modules/billing/webhook.controller";
+import { processStripeEvent, WebhookDeps } from "../../src/v1/modules/billing/webhook.service";
+import { getEntitlements } from "../../src/v1/modules/billing/entitlement.service";
 
 const SECRET = "whsec_test_secret";
 const PERIOD_START = new Date("2026-12-15T10:00:00Z");
@@ -120,7 +120,10 @@ describe("Stripe webhook", () => {
       ...overrides,
     });
 
-  const send = async (payloadEvent: Stripe.Event, { secret = SECRET, timestamp = unix(new Date()), body = "" } = {}) => {
+  const send = async (
+    payloadEvent: Stripe.Event,
+    { secret = SECRET, timestamp = unix(new Date()), body = "" } = {}
+  ) => {
     const payload = JSON.stringify(payloadEvent);
     const signature = Stripe.webhooks.generateTestHeaderString({ payload, secret, timestamp });
     const response = await fetch(`${baseUrl}/webhook`, {
@@ -371,11 +374,22 @@ describe("Stripe webhook", () => {
   };
 
   const putRefunds = (amountRefunded: number, refunds: Array<{ id: string; amount: number }>) => {
-    fake.chargeStore.set("ch_1", { id: "ch_1", object: "charge", payment_intent: "pi_1", amount_refunded: amountRefunded });
+    fake.chargeStore.set("ch_1", {
+      id: "ch_1",
+      object: "charge",
+      payment_intent: "pi_1",
+      amount_refunded: amountRefunded,
+    });
     fake.refundStore.splice(
       0,
       fake.refundStore.length,
-      ...refunds.map((r) => ({ ...r, charge: "ch_1", status: "succeeded", reason: "requested_by_customer", created: 1 }))
+      ...refunds.map((r) => ({
+        ...r,
+        charge: "ch_1",
+        status: "succeeded",
+        reason: "requested_by_customer",
+        created: 1,
+      }))
     );
   };
 

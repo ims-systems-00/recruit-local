@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 dotenv.config();
 import { connectDB } from "../.config/database";
 import { logger } from "../common/helper/logger";
-import { syncCatalogue } from "../v1/modules/billing/billing.catalogue.sync";
+import { syncCatalogue } from "../v1/modules/billing/catalogue-sync.service";
 
 /**
  * Pushes the billing catalogue (billing.catalogue.data.ts) to the database and Stripe: products,

@@ -12,7 +12,7 @@ import { useTestDb } from "../helpers/db";
 import { FakeStripe } from "../helpers/fake-stripe";
 import { CataloguePrice } from "../../src/models/catalogue-price.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
-import { syncCatalogue } from "../../src/v1/modules/billing/billing.catalogue.sync";
+import { syncCatalogue } from "../../src/v1/modules/billing/catalogue-sync.service";
 import {
   CATALOGUE,
   CATALOGUE_PRODUCTS,
@@ -94,7 +94,11 @@ describe("syncCatalogue", () => {
     const advert = docs.find((d) => d.priceCode === BILLING_PRICE_CODE.ADVERT)!;
     expect(advert).toMatchObject({ status: CATALOGUE_PRICE_STATUS.DRAFT, stripePriceId: null, unitAmount: 4900 });
     const silver = docs.find((d) => d.priceCode === BILLING_PRICE_CODE.SILVER_ANNUAL)!;
-    expect(silver).toMatchObject({ status: CATALOGUE_PRICE_STATUS.ACTIVE, tier: PLAN_TIER.SILVER, minimumTermMonths: 12 });
+    expect(silver).toMatchObject({
+      status: CATALOGUE_PRICE_STATUS.ACTIVE,
+      tier: PLAN_TIER.SILVER,
+      minimumTermMonths: 12,
+    });
     expect(fake.priceStore.get(silver.stripePriceId!)?.lookup_key).toBe("RL-SI-A");
 
     expect(fake.taxRateStore).toHaveLength(1);

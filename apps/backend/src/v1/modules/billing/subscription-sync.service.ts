@@ -3,10 +3,11 @@ import moment from "moment";
 import { ClientSession } from "mongoose";
 import { SUBSCRIPTION_STATUS } from "@rl/types";
 import { logger } from "../../../common/helper/logger";
+import { withTransaction } from "../../../common/helper/database-transaction";
 import { BillingAccount } from "../../../models/billing-account.model";
 import { BillingSubscription } from "../../../models/billing-subscription.model";
 import { CataloguePrice } from "../../../models/catalogue-price.model";
-import { LIVE_SUBSCRIPTION_STATUSES } from "./billing.checkout";
+import { LIVE_SUBSCRIPTION_STATUSES } from "./billing.config";
 
 const STATUS_MAP: Record<string, SUBSCRIPTION_STATUS> = {
   active: SUBSCRIPTION_STATUS.ACTIVE,
@@ -50,11 +51,15 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
   const price = await CataloguePrice.findOne({ stripePriceId }).lean();
   if (!item || !price?.tier) {
     // throwing makes Stripe retry, which gives time to run stripe:sync
-    throw new Error(`Stripe subscription ${subscription.id} uses price ${stripePriceId}, which isn't in the catalogue.`);
+    throw new Error(
+      `Stripe subscription ${subscription.id} uses price ${stripePriceId}, which isn't in the catalogue.`
+    );
   }
 
   const status = mapSubscriptionStatus(subscription.status);
   const currentPeriodStart = fromUnix(item.current_period_start);
+  const currentPeriodEnd = fromUnix(item.current_period_end);
+  const cancelAt = fromUnix(subscription.cancel_at) ?? (subscription.cancel_at_period_end ? currentPeriodEnd : null);
   const commitmentEndAt =
     price.minimumTermMonths && currentPeriodStart
       ? moment.utc(currentPeriodStart).add(price.minimumTermMonths, "months").toDate()
@@ -70,9 +75,10 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
     interval: price.interval,
     status,
     currentPeriodStart,
-    currentPeriodEnd: fromUnix(item.current_period_end),
+    currentPeriodEnd,
     commitmentEndAt,
-    cancelAtPeriodEnd: subscription.cancel_at_period_end || Boolean(subscription.cancel_at),
+    cancelAtPeriodEnd: Boolean(cancelAt),
+    cancelAt,
     canceledAt: fromUnix(subscription.canceled_at),
     endedAt: fromUnix(subscription.ended_at),
     stripeSubscriptionId: subscription.id,
@@ -107,4 +113,10 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
       { upsert: true, session, runValidators: true }
     );
   };
+};
+
+/** Writes a subscription Stripe just returned to us, so API responses don't wait for the webhook. */
+export const syncSubscriptionNow = async (subscription: Stripe.Subscription, syncedAt = new Date()) => {
+  const apply = await prepareSubscriptionSync(subscription, syncedAt);
+  if (apply) await withTransaction(apply);
 };

@@ -7,7 +7,8 @@ import { BillingSubscription } from "../../../models/billing-subscription.model"
 import { CataloguePrice } from "../../../models/catalogue-price.model";
 import { Payment } from "../../../models/payment.model";
 import { getGracePeriodDays } from "./billing.config";
-import { fromUnix, idOf, prepareSubscriptionSync, resolveTenantId } from "./billing.subscription.sync";
+import { invoiceTaxAmount } from "./billing.dto";
+import { fromUnix, idOf, prepareSubscriptionSync, resolveTenantId } from "./subscription-sync.service";
 
 type InvoiceOutcome = "paid" | "failed";
 
@@ -24,12 +25,7 @@ const nextPaymentStatus = (current: PAYMENT_STATUS | undefined, outcome: Invoice
  * Records a Stripe invoice as a local payment (net, VAT, gross) and re-syncs its subscription.
  * A failed payment on a live subscription starts the grace period once; Stripe's retries don't extend it.
  */
-export const prepareInvoiceSync = async (
-  stripe: Stripe,
-  invoiceId: string,
-  now: Date,
-  outcome: InvoiceOutcome
-) => {
+export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now: Date, outcome: InvoiceOutcome) => {
   const invoice = await stripe.invoices.retrieve(invoiceId, { expand: ["payments"] });
   const details = invoice.parent?.subscription_details;
   const stripeSubscriptionId = idOf(details?.subscription) ?? null;
@@ -50,7 +46,7 @@ export const prepareInvoiceSync = async (
   const paymentIntentId = idOf(stripePayment?.payment.payment_intent);
   const chargeId = idOf(stripePayment?.payment.charge);
   const netAmount = invoice.total_excluding_tax ?? invoice.subtotal;
-  const taxAmount = (invoice.total_taxes ?? []).reduce((sum, tax) => sum + tax.amount, 0);
+  const taxAmount = invoiceTaxAmount(invoice);
   const graceEndsAt = moment.utc(now).add(getGracePeriodDays(), "days").toDate();
   const paidAt = fromUnix(invoice.status_transitions.paid_at) ?? now;
 

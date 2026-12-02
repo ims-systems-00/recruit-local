@@ -1,4 +1,11 @@
-import { BILLING_PRICE_CODE, PLAN_TIER, PlanLimits } from "@rl/types";
+import { BILLING_PRICE_CODE, PLAN_TIER, PlanLimits, SUBSCRIPTION_STATUS } from "@rl/types";
+
+/** Statuses that block a second checkout: the tenant has, or is about to have, a plan. */
+export const LIVE_SUBSCRIPTION_STATUSES = [
+  SUBSCRIPTION_STATUS.INCOMPLETE,
+  SUBSCRIPTION_STATUS.ACTIVE,
+  SUBSCRIPTION_STATUS.PAST_DUE,
+];
 
 export const BILLING_CURRENCY = "gbp";
 
@@ -96,8 +103,13 @@ export interface CheckoutConfig {
   invoiceDaysUntilDue: number;
 }
 
+const getClientUrl = () => (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/$/, "");
+
+/** Where the Stripe billing portal sends the employer back to. */
+export const getPortalReturnUrl = () => process.env.BILLING_PORTAL_RETURN_URL || `${getClientUrl()}/recruiter/billing`;
+
 export const getCheckoutConfig = (): CheckoutConfig => {
-  const clientUrl = (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/$/, "");
+  const clientUrl = getClientUrl();
   return {
     termsVersion: process.env.BILLING_TERMS_VERSION || null,
     termsUrl: process.env.BILLING_TERMS_URL || null,

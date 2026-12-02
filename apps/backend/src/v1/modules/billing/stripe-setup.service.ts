@@ -39,7 +39,8 @@ export const ensureTaxRate = async (stripe: Stripe, apply: boolean): Promise<Syn
   const country = getTaxCountry();
   const ref = `${country} ${getTaxRate(country).percentage}%`;
 
-  if (!(await usesTaxRate(stripe))) return { target: "tax_rate", ref, action: "unchanged", detail: "Stripe Tax in use" };
+  if (!(await usesTaxRate(stripe)))
+    return { target: "tax_rate", ref, action: "unchanged", detail: "Stripe Tax in use" };
 
   const existing = await findTaxRate(stripe, country);
   if (existing) return { target: "tax_rate", ref, action: "unchanged", detail: existing.id };

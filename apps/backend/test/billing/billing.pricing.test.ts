@@ -12,9 +12,9 @@ import { useTestDb } from "../helpers/db";
 import { FakeStripe } from "../helpers/fake-stripe";
 import { Feature } from "../../src/models/feature.model";
 import { CataloguePrice } from "../../src/models/catalogue-price.model";
-import { syncCatalogue } from "../../src/v1/modules/billing/billing.catalogue.sync";
+import { syncCatalogue } from "../../src/v1/modules/billing/catalogue-sync.service";
 import { FEATURE_SEED } from "../../src/v1/modules/billing/billing.features.data";
-import { getFeatureComparison, getPricing } from "../../src/v1/modules/billing/billing.pricing";
+import { getFeatureComparison, getPricing } from "../../src/v1/modules/billing/pricing.service";
 import { updateFeature } from "../../src/v1/modules/billing/billing.controller";
 import { featureSeeder } from "../../src/seeders/feature.seeder";
 
@@ -132,7 +132,12 @@ describe("pricing", () => {
   describe("getFeatureComparison", () => {
     it("lists every feature in order with a cell per plan", async () => {
       const { tiers, features } = await getFeatureComparison();
-      expect(tiers.map((t) => t.tier)).toEqual([PLAN_TIER.BRONZE, PLAN_TIER.SILVER, PLAN_TIER.GOLD, PLAN_TIER.ENTERPRISE]);
+      expect(tiers.map((t) => t.tier)).toEqual([
+        PLAN_TIER.BRONZE,
+        PLAN_TIER.SILVER,
+        PLAN_TIER.GOLD,
+        PLAN_TIER.ENTERPRISE,
+      ]);
       expect(features.map((f) => f.key)).toEqual(FEATURE_SEED.map((f) => f.key));
 
       const byKey = Object.fromEntries(features.map((f) => [f.key, f.plans]));
