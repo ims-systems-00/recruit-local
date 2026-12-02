@@ -1,5 +1,5 @@
 import { Schema, model, Model } from "mongoose";
-import { FEATURE_STATUS, PLAN_TIER } from "@rl/types";
+import { FEATURE_STATUS, PLAN_TIER, PlanLimits } from "@rl/types";
 import { modelNames } from "./constants";
 import { IBaseDoc } from "./interfaces/base.interface";
 
@@ -15,9 +15,19 @@ export interface IFeatureInput {
   description?: string | null;
   category?: string | null;
   status: FEATURE_STATUS;
+  /** Set for features whose per-plan value comes from PLAN_LIMITS; `plans` is ignored then. */
+  limitKey?: keyof PlanLimits | null;
   plans: IFeaturePlan[];
   sortOrder: number;
 }
+
+const LIMIT_KEYS: Array<keyof PlanLimits> = [
+  "liveJobs",
+  "users",
+  "locations",
+  "aiAssessmentsPerMonth",
+  "featuredCreditsPerMonth",
+];
 
 export interface IFeatureDoc extends IFeatureInput, IBaseDoc {}
 
@@ -44,6 +54,7 @@ const featureSchema = new Schema<IFeatureDoc>(
       required: true,
       default: FEATURE_STATUS.COMING_SOON,
     },
+    limitKey: { type: String, enum: LIMIT_KEYS, default: null },
     plans: { type: [featurePlanSchema], default: [] },
     sortOrder: { type: Number, required: true, default: 0 },
   },

@@ -47,6 +47,7 @@ import userInterestSurveyRoutes from "../modules/user-interest-survey/user-inter
 import salaryRoutes from "../modules/salary/salary.route";
 import agentRoutes from "../modules/agent/agent.route";
 import promptRoutes from "../modules/prompt/prompt.route";
+import billingRoutes from "../modules/billing/billing.route";
 
 const router = express.Router();
 
@@ -96,6 +97,7 @@ const getApiRoutes = () => {
   router.use("/salaries", salaryRoutes);
   router.use("/agent", agentRoutes);
   router.use("/prompts", promptRoutes);
+  router.use("/billing", billingRoutes);
 
   return router;
 };

@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { ENTITLEMENT_ACCESS, Entitlements, PLAN_TIER, SUBSCRIPTION_STATUS } from "@rl/types";
 import { BillingSubscription, IBillingSubscriptionDoc } from "../../../models/billing-subscription.model";
 import { PLAN_LIMITS } from "./billing.config";
+import { liveFeatureKeys } from "./billing.features";
 
 export const subscriptionAccess = (
   subscription: Pick<IBillingSubscriptionDoc, "status" | "graceEndsAt"> | null,
@@ -39,5 +40,6 @@ export const getEntitlements = async (
     access,
     graceEndsAt: subscription?.graceEndsAt?.toISOString() ?? null,
     limits: PLAN_LIMITS[tier],
+    features: await liveFeatureKeys(tier),
   };
 };

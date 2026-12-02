@@ -95,4 +95,63 @@ export interface Entitlements {
   access: ENTITLEMENT_ACCESS;
   graceEndsAt: string | null;
   limits: PlanLimits;
+  /** Keys of live features the tier includes. Coming-soon features never appear here. */
+  features: string[];
+}
+
+export interface PlanFeatureCell {
+  included: boolean;
+  /** Display value such as "10" or "30 min/month". Null for a plain yes. */
+  value: string | null;
+}
+
+export interface PricingFeatureDto {
+  key: string;
+  label: string;
+  description: string | null;
+  category: string | null;
+  status: FEATURE_STATUS;
+  /** False for coming-soon features: show greyed out, no buy or use action. */
+  actionable: boolean;
+}
+
+export interface PricingAmountDto {
+  netAmount: number;
+  taxAmount: number;
+  grossAmount: number;
+}
+
+export interface PricingPlanDto {
+  tier: PLAN_TIER;
+  name: string;
+  priceCode: BILLING_PRICE_CODE | null;
+  interval: BILLING_INTERVAL | null;
+  /** Pence, exclusive and inclusive of tax. Null for contact-sales plans. */
+  price: PricingAmountDto | null;
+  monthlyEquivalentNet: number | null;
+  minimumTermMonths: number | null;
+  mostPopular: boolean;
+  contactSales: boolean;
+  purchasable: boolean;
+  keyFeatures: Array<PricingFeatureDto & PlanFeatureCell>;
+}
+
+export interface PricingSingleAdvertDto {
+  priceCode: BILLING_PRICE_CODE;
+  name: string;
+  price: PricingAmountDto;
+  status: FEATURE_STATUS;
+  purchasable: boolean;
+}
+
+export interface PricingResponseDto {
+  currency: string;
+  tax: { displayName: string; percentage: number; pricesIncludeTax: false };
+  singleAdvert: PricingSingleAdvertDto | null;
+  plans: PricingPlanDto[];
+}
+
+export interface FeatureComparisonDto {
+  tiers: Array<{ tier: PLAN_TIER; name: string }>;
+  features: Array<PricingFeatureDto & { plans: Partial<Record<PLAN_TIER, PlanFeatureCell>> }>;
 }

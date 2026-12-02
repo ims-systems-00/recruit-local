@@ -1,0 +1,181 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  ACCOUNT_TYPE_ENUMS,
+  BILLING_INTERVAL,
+  FEATURE_STATUS,
+  ISession,
+  PLAN_TIER,
+  PricingPlanDto,
+  USER_ROLE_ENUMS,
+} from "@rl/types";
+import { useTestDb } from "../helpers/db";
+import { FakeStripe } from "../helpers/fake-stripe";
+import { Feature } from "../../src/models/feature.model";
+import { CataloguePrice } from "../../src/models/catalogue-price.model";
+import { syncCatalogue } from "../../src/v1/modules/billing/billing.catalogue.sync";
+import { FEATURE_SEED } from "../../src/v1/modules/billing/billing.features.data";
+import { getFeatureComparison, getPricing } from "../../src/v1/modules/billing/billing.pricing";
+import { updateFeature } from "../../src/v1/modules/billing/billing.controller";
+import { featureSeeder } from "../../src/seeders/feature.seeder";
+
+const plan = (plans: PricingPlanDto[], tier: PLAN_TIER) => plans.find((p) => p.tier === tier)!;
+const keyFeature = (p: PricingPlanDto, key: string) => p.keyFeatures.find((f) => f.key === key)!;
+
+const session = (type: ACCOUNT_TYPE_ENUMS, role?: USER_ROLE_ENUMS): ISession => ({
+  user: { _id: "64a000000000000000000001", type, role },
+  tenantId: type === ACCOUNT_TYPE_ENUMS.EMPLOYER ? "64b000000000000000000001" : undefined,
+});
+
+const callUpdateFeature = (s: ISession, key: string, status: FEATURE_STATUS) =>
+  updateFeature({ req: { session: s, params: { key }, body: { status } } as never });
+
+describe("pricing", () => {
+  useTestDb();
+
+  beforeEach(async () => {
+    delete process.env.STRIPE_TAX_MODE;
+    await syncCatalogue({ stripe: new FakeStripe().asStripe() });
+    await Feature.insertMany(FEATURE_SEED);
+  });
+
+  describe("getPricing", () => {
+    it("lists Bronze, Silver, Gold and Enterprise with Silver most popular", async () => {
+      const { plans } = await getPricing();
+      expect(plans.map((p) => [p.tier, p.name, p.mostPopular])).toEqual([
+        [PLAN_TIER.BRONZE, "Bronze", false],
+        [PLAN_TIER.SILVER, "Silver", true],
+        [PLAN_TIER.GOLD, "Gold", false],
+        [PLAN_TIER.ENTERPRISE, "Enterprise", false],
+      ]);
+    });
+
+    it.each([
+      [PLAN_TIER.BRONZE, 118800, 23760, 142560, 9900],
+      [PLAN_TIER.SILVER, 238800, 47760, 286560, 19900],
+      [PLAN_TIER.GOLD, 598800, 119760, 718560, 49900],
+    ])("prices %s annually ex and inc VAT", async (tier, net, tax, gross, perMonth) => {
+      const { plans } = await getPricing();
+      expect(plan(plans, tier)).toMatchObject({
+        price: { netAmount: net, taxAmount: tax, grossAmount: gross },
+        monthlyEquivalentNet: perMonth,
+        interval: BILLING_INTERVAL.YEAR,
+        minimumTermMonths: 12,
+        purchasable: true,
+        contactSales: false,
+      });
+    });
+
+    it("sends Enterprise to sales with no price or checkout", async () => {
+      const { plans } = await getPricing();
+      expect(plan(plans, PLAN_TIER.ENTERPRISE)).toMatchObject({
+        contactSales: true,
+        price: null,
+        priceCode: null,
+        purchasable: false,
+      });
+    });
+
+    it("stops plans being bought before they're synced to Stripe", async () => {
+      await CataloguePrice.updateMany({}, { $set: { stripePriceId: null } });
+      const { plans } = await getPricing();
+      expect(plans.every((p) => !p.purchasable)).toBe(true);
+    });
+
+    it("shows the five key numbers in order", async () => {
+      const silver = plan((await getPricing()).plans, PLAN_TIER.SILVER);
+      expect(silver.keyFeatures.map((f) => [f.key, f.included, f.value])).toEqual([
+        ["live_jobs", true, "10"],
+        ["team_users", true, "5"],
+        ["ai_assessments", true, "500"],
+        ["careers_page", true, null],
+        ["hr_advice", true, "30 min/month"],
+      ]);
+    });
+
+    it("leaves the careers page off Bronze", async () => {
+      const bronze = plan((await getPricing()).plans, PLAN_TIER.BRONZE);
+      expect(keyFeature(bronze, "careers_page").included).toBe(false);
+    });
+
+    it("shows the single advert as coming soon and not buyable", async () => {
+      const { singleAdvert } = await getPricing();
+      expect(singleAdvert).toMatchObject({
+        status: FEATURE_STATUS.COMING_SOON,
+        purchasable: false,
+        price: { netAmount: 4900, taxAmount: 980, grossAmount: 5880 },
+      });
+    });
+
+    it("states that prices exclude VAT", async () => {
+      expect((await getPricing()).tax).toEqual({ displayName: "VAT", percentage: 20, pricesIncludeTax: false });
+    });
+  });
+
+  describe("coming-soon features", () => {
+    it("are never actionable on the cards or the comparison", async () => {
+      const { plans } = await getPricing();
+      const { features } = await getFeatureComparison();
+      const all = [...plans.flatMap((p) => p.keyFeatures), ...features];
+
+      const comingSoon = all.filter((f) => f.status === FEATURE_STATUS.COMING_SOON);
+      expect(comingSoon.length).toBeGreaterThan(0);
+      expect(comingSoon.every((f) => f.actionable === false)).toBe(true);
+      expect(all.filter((f) => f.status === FEATURE_STATUS.LIVE).every((f) => f.actionable)).toBe(true);
+    });
+
+    it("keeps HR advice coming soon", async () => {
+      const { features } = await getFeatureComparison();
+      expect(features.find((f) => f.key === "hr_advice")?.status).toBe(FEATURE_STATUS.COMING_SOON);
+    });
+  });
+
+  describe("getFeatureComparison", () => {
+    it("lists every feature in order with a cell per plan", async () => {
+      const { tiers, features } = await getFeatureComparison();
+      expect(tiers.map((t) => t.tier)).toEqual([PLAN_TIER.BRONZE, PLAN_TIER.SILVER, PLAN_TIER.GOLD, PLAN_TIER.ENTERPRISE]);
+      expect(features.map((f) => f.key)).toEqual(FEATURE_SEED.map((f) => f.key));
+
+      const byKey = Object.fromEntries(features.map((f) => [f.key, f.plans]));
+      expect(byKey.ai_assessments[PLAN_TIER.GOLD]).toEqual({ included: true, value: "2,000" });
+      expect(byKey.featured_credits[PLAN_TIER.BRONZE]).toEqual({ included: false, value: null });
+      expect(byKey.team_users[PLAN_TIER.ENTERPRISE]).toEqual({ included: true, value: "Custom" });
+    });
+  });
+
+  describe("updateFeature", () => {
+    it("lets a platform admin switch a feature live without a release", async () => {
+      await callUpdateFeature(session(ACCOUNT_TYPE_ENUMS.PLATFORM_ADMIN), "careers_page", FEATURE_STATUS.LIVE);
+
+      const silver = plan((await getPricing()).plans, PLAN_TIER.SILVER);
+      expect(keyFeature(silver, "careers_page")).toMatchObject({ status: FEATURE_STATUS.LIVE, actionable: true });
+    });
+
+    it.each([
+      ["tenant admin", session(ACCOUNT_TYPE_ENUMS.EMPLOYER, USER_ROLE_ENUMS.ADMIN)],
+      ["candidate", session(ACCOUNT_TYPE_ENUMS.CANDIDATE)],
+    ])("refuses a %s with 403", async (_label, s) => {
+      await expect(callUpdateFeature(s, "careers_page", FEATURE_STATUS.LIVE)).rejects.toMatchObject({
+        httpStatusCode: 403,
+      });
+      expect((await Feature.findOne({ key: "careers_page" }).lean())?.status).toBe(FEATURE_STATUS.COMING_SOON);
+    });
+
+    it("returns 404 for an unknown feature", async () => {
+      await expect(
+        callUpdateFeature(session(ACCOUNT_TYPE_ENUMS.PLATFORM_ADMIN), "nope", FEATURE_STATUS.LIVE)
+      ).rejects.toMatchObject({ httpStatusCode: 404 });
+    });
+  });
+
+  describe("featureSeeder", () => {
+    it("adds missing features but keeps statuses an admin changed", async () => {
+      await Feature.updateOne({ key: "careers_page" }, { $set: { status: FEATURE_STATUS.LIVE } });
+      await Feature.deleteOne({ key: "locations" });
+
+      await featureSeeder();
+
+      expect(await Feature.countDocuments()).toBe(FEATURE_SEED.length);
+      expect((await Feature.findOne({ key: "careers_page" }).lean())?.status).toBe(FEATURE_STATUS.LIVE);
+    });
+  });
+});

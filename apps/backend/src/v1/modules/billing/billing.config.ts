@@ -1,4 +1,4 @@
-import { PLAN_TIER, PlanLimits } from "@rl/types";
+import { BILLING_PRICE_CODE, PLAN_TIER, PlanLimits } from "@rl/types";
 
 export const BILLING_CURRENCY = "gbp";
 
@@ -33,6 +33,24 @@ export const PLAN_LIMITS: Record<PLAN_TIER, PlanLimits> = {
     featuredCreditsPerMonth: null,
   },
 };
+
+export interface PricingPlanConfig {
+  tier: PLAN_TIER;
+  priceCode: BILLING_PRICE_CODE | null;
+  mostPopular: boolean;
+  contactSales: boolean;
+}
+
+/** Pricing cards, in display order. */
+export const PRICING_PLANS: PricingPlanConfig[] = [
+  { tier: PLAN_TIER.BRONZE, priceCode: BILLING_PRICE_CODE.BRONZE_ANNUAL, mostPopular: false, contactSales: false },
+  { tier: PLAN_TIER.SILVER, priceCode: BILLING_PRICE_CODE.SILVER_ANNUAL, mostPopular: true, contactSales: false },
+  { tier: PLAN_TIER.GOLD, priceCode: BILLING_PRICE_CODE.GOLD_ANNUAL, mostPopular: false, contactSales: false },
+  { tier: PLAN_TIER.ENTERPRISE, priceCode: null, mostPopular: false, contactSales: true },
+];
+
+/** The five numbers on each pricing card, in order. */
+export const KEY_FEATURE_KEYS = ["live_jobs", "team_users", "ai_assessments", "careers_page", "hr_advice"];
 
 export enum TAX_MODE {
   /** Use Stripe Tax when it's active on the account, otherwise a Tax Rate. */

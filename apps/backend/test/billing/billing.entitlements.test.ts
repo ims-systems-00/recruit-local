@@ -5,11 +5,13 @@ import {
   BILLING_PRICE_CODE,
   BILLING_PRODUCT_CODE,
   ENTITLEMENT_ACCESS,
+  FEATURE_STATUS,
   PLAN_TIER,
   SUBSCRIPTION_STATUS,
 } from "@rl/types";
 import { useTestDb } from "../helpers/db";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
+import { Feature } from "../../src/models/feature.model";
 import { getEntitlements } from "../../src/v1/modules/billing/billing.entitlements";
 import { PLAN_LIMITS } from "../../src/v1/modules/billing/billing.config";
 
@@ -53,7 +55,22 @@ describe("getEntitlements", () => {
       access: ENTITLEMENT_ACCESS.PAYG,
       graceEndsAt: null,
       limits: PLAN_LIMITS[PLAN_TIER.PAYG],
+      features: [],
     });
+  });
+
+  it("lists only live features the tier includes", async () => {
+    await Feature.create([
+      { key: "live_jobs", label: "Live jobs", status: FEATURE_STATUS.LIVE, limitKey: "liveJobs", sortOrder: 1 },
+      { key: "careers_page", label: "Careers", status: FEATURE_STATUS.LIVE, plans: [{ tier: PLAN_TIER.GOLD }] },
+      { key: "team_users", label: "Users", status: FEATURE_STATUS.COMING_SOON, limitKey: "users" },
+    ]);
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId);
+
+    const result = await getEntitlements(tenantId, NOW);
+
+    expect(result.features).toEqual(["live_jobs"]);
   });
 
   it("gives the plan's limits to an active subscriber", async () => {
