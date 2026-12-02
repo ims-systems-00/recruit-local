@@ -50,6 +50,13 @@ export const modelNames = {
   AGENT_TRACE: "agenttraces",
   PROMPT: "prompts",
   HELP_ARTICLE: "helparticles",
+  CATALOGUE_PRICE: "catalogueprices",
+  BILLING_ACCOUNT: "billingaccounts",
+  BILLING_SUBSCRIPTION: "billingsubscriptions",
+  BILLING_CHECKOUT: "billingcheckouts",
+  PAYMENT: "payments",
+  STRIPE_EVENT: "stripeevents",
+  FEATURE: "features",
 };
 
 export type ModelNames = (typeof modelNames)[keyof typeof modelNames];

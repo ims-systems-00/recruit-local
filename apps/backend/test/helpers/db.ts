@@ -3,9 +3,9 @@ import mongoose from "mongoose";
 import { afterAll, afterEach, beforeAll, inject } from "vitest";
 
 // one replica set per run (see global-setup.ts), one database per test file
-export const useTestDb = () => {
+export const useTestDb = ({ autoIndex = true } = {}) => {
   beforeAll(async () => {
-    await mongoose.connect(inject("mongoUri"), { dbName: `rl-test-${randomUUID()}` });
+    await mongoose.connect(inject("mongoUri"), { dbName: `rl-test-${randomUUID()}`, autoIndex });
   });
 
   afterEach(async () => {

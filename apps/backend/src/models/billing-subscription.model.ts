@@ -1,0 +1,88 @@
+import { Schema, model, Model, Types } from "mongoose";
+import { BILLING_INTERVAL, BILLING_PRICE_CODE, BILLING_PRODUCT_CODE, PLAN_TIER, SUBSCRIPTION_STATUS } from "@rl/types";
+import { modelNames } from "./constants";
+import { IBaseDoc } from "./interfaces/base.interface";
+
+/** A downgrade waiting for the next renewal. */
+export interface IPendingPlanChange {
+  tier: PLAN_TIER;
+  priceCode: BILLING_PRICE_CODE;
+  priceVersion: number;
+  effectiveAt: Date;
+  stripeScheduleId?: string | null;
+}
+
+export interface IBillingSubscriptionInput {
+  tenantId: Types.ObjectId;
+  tier: PLAN_TIER;
+  productCode: BILLING_PRODUCT_CODE;
+  priceCode: BILLING_PRICE_CODE;
+  priceVersion: number;
+  cataloguePriceId?: Types.ObjectId | null;
+  interval: BILLING_INTERVAL;
+  status: SUBSCRIPTION_STATUS;
+  currentPeriodStart?: Date | null;
+  currentPeriodEnd?: Date | null;
+  commitmentEndAt?: Date | null;
+  cancelAtPeriodEnd?: boolean;
+  canceledAt?: Date | null;
+  endedAt?: Date | null;
+  pendingChange?: IPendingPlanChange | null;
+  pastDueAt?: Date | null;
+  graceEndsAt?: Date | null;
+  stripeSubscriptionId: string;
+  stripeCustomerId: string;
+  stripePriceId?: string | null;
+}
+
+export interface IBillingSubscriptionDoc extends IBillingSubscriptionInput, IBaseDoc {}
+
+export interface IBillingSubscriptionModel extends Model<IBillingSubscriptionDoc> {}
+
+const pendingChangeSchema = new Schema<IPendingPlanChange>(
+  {
+    tier: { type: String, enum: Object.values(PLAN_TIER), required: true },
+    priceCode: { type: String, enum: Object.values(BILLING_PRICE_CODE), required: true },
+    priceVersion: { type: Number, required: true, min: 1 },
+    effectiveAt: { type: Date, required: true },
+    stripeScheduleId: { type: String, default: null },
+  },
+  { _id: false }
+);
+
+/** Local mirror of a Stripe subscription. Only webhook handlers write to it. */
+const billingSubscriptionSchema = new Schema<IBillingSubscriptionDoc>(
+  {
+    tenantId: { type: Schema.Types.ObjectId, ref: modelNames.TENANT, required: true },
+    tier: { type: String, enum: Object.values(PLAN_TIER), required: true },
+    productCode: { type: String, enum: Object.values(BILLING_PRODUCT_CODE), required: true },
+    priceCode: { type: String, enum: Object.values(BILLING_PRICE_CODE), required: true },
+    priceVersion: { type: Number, required: true, min: 1 },
+    cataloguePriceId: { type: Schema.Types.ObjectId, ref: modelNames.CATALOGUE_PRICE, default: null },
+    interval: { type: String, enum: Object.values(BILLING_INTERVAL), required: true },
+    status: { type: String, enum: Object.values(SUBSCRIPTION_STATUS), required: true },
+    currentPeriodStart: { type: Date, default: null },
+    currentPeriodEnd: { type: Date, default: null },
+    commitmentEndAt: { type: Date, default: null },
+    cancelAtPeriodEnd: { type: Boolean, default: false },
+    canceledAt: { type: Date, default: null },
+    endedAt: { type: Date, default: null },
+    pendingChange: { type: pendingChangeSchema, default: null },
+    pastDueAt: { type: Date, default: null },
+    graceEndsAt: { type: Date, default: null },
+    stripeSubscriptionId: { type: String, required: true },
+    stripeCustomerId: { type: String, required: true },
+    stripePriceId: { type: String, default: null },
+  },
+  { timestamps: true, toJSON: { virtuals: true } }
+);
+
+billingSubscriptionSchema.index({ stripeSubscriptionId: 1 }, { unique: true });
+billingSubscriptionSchema.index({ tenantId: 1, status: 1 });
+// grace-period sweep
+billingSubscriptionSchema.index({ status: 1, graceEndsAt: 1 });
+
+export const BillingSubscription = model<IBillingSubscriptionDoc, IBillingSubscriptionModel>(
+  modelNames.BILLING_SUBSCRIPTION,
+  billingSubscriptionSchema
+);

@@ -29,3 +29,5 @@ export * from './agent.authz';
 export * from './agent-trace.authz';
 export * from './prompt.authz';
 export * from './status.authz';
+export * from './billing.authz';
+export * from './feature.authz';

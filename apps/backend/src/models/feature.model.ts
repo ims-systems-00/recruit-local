@@ -1,0 +1,55 @@
+import { Schema, model, Model } from "mongoose";
+import { FEATURE_STATUS, PLAN_TIER } from "@rl/types";
+import { modelNames } from "./constants";
+import { IBaseDoc } from "./interfaces/base.interface";
+
+/** A plan that includes the feature, with an optional display value such as "30 min/month". */
+export interface IFeaturePlan {
+  tier: PLAN_TIER;
+  value?: string | null;
+}
+
+export interface IFeatureInput {
+  key: string;
+  label: string;
+  description?: string | null;
+  category?: string | null;
+  status: FEATURE_STATUS;
+  plans: IFeaturePlan[];
+  sortOrder: number;
+}
+
+export interface IFeatureDoc extends IFeatureInput, IBaseDoc {}
+
+export interface IFeatureModel extends Model<IFeatureDoc> {}
+
+const featurePlanSchema = new Schema<IFeaturePlan>(
+  {
+    tier: { type: String, enum: Object.values(PLAN_TIER), required: true },
+    value: { type: String, default: null },
+  },
+  { _id: false }
+);
+
+/** Feature registry read by the pricing and comparison APIs. Admins flip status without a release. */
+const featureSchema = new Schema<IFeatureDoc>(
+  {
+    key: { type: String, required: true, trim: true },
+    label: { type: String, required: true },
+    description: { type: String, default: null },
+    category: { type: String, default: null },
+    status: {
+      type: String,
+      enum: Object.values(FEATURE_STATUS),
+      required: true,
+      default: FEATURE_STATUS.COMING_SOON,
+    },
+    plans: { type: [featurePlanSchema], default: [] },
+    sortOrder: { type: Number, required: true, default: 0 },
+  },
+  { timestamps: true, toJSON: { virtuals: true } }
+);
+
+featureSchema.index({ key: 1 }, { unique: true });
+
+export const Feature = model<IFeatureDoc, IFeatureModel>(modelNames.FEATURE, featureSchema);
