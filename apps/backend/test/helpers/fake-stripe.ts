@@ -179,11 +179,46 @@ export class FakeStripe {
   subscriptionStore = new Map<string, Obj>();
 
   subscriptions = {
+    retrieve: async (id: string) => {
+      this.calls.push("subscriptions.retrieve");
+      const subscription = this.subscriptionStore.get(id);
+      if (!subscription) throw missing(id);
+      return clone(subscription);
+    },
     create: async (params: Obj) => {
       this.calls.push("subscriptions.create");
       const subscription = { id: this.nextId("sub"), object: "subscription", status: "active", ...clone(params) };
       this.subscriptionStore.set(subscription.id, subscription);
       return clone(subscription);
+    },
+  };
+
+  invoiceStore = new Map<string, Obj>();
+  chargeStore = new Map<string, Obj>();
+  refundStore: Obj[] = [];
+
+  invoices = {
+    retrieve: async (id: string) => {
+      this.calls.push("invoices.retrieve");
+      const invoice = this.invoiceStore.get(id);
+      if (!invoice) throw missing(id);
+      return clone(invoice);
+    },
+  };
+
+  charges = {
+    retrieve: async (id: string) => {
+      this.calls.push("charges.retrieve");
+      const charge = this.chargeStore.get(id);
+      if (!charge) throw missing(id);
+      return clone(charge);
+    },
+  };
+
+  refunds = {
+    list: (params: Obj = {}) => {
+      this.calls.push("refunds.list");
+      return list(this.refundStore.filter((r) => !params.charge || r.charge === params.charge).map(clone));
     },
   };
 

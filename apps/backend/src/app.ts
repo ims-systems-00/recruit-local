@@ -17,6 +17,7 @@ import { CORS_ORIGIN } from "./common/constants";
 import { setupApiRoutes } from "./v1/routes/api-routes";
 import { setupAgenda } from "./agenda";
 import { initBullBoard } from "./.config/bull-board";
+import { createStripeWebhookHandler } from "./v1/modules/billing/billing.webhook";
 
 export const app = express();
 
@@ -42,6 +43,9 @@ if (process.env.NODE_ENV === "development") {
 if (process.env.LOG_CLIENT_IP === "true") {
   app.use(morgan(':date[iso] :method :url :status ip=:remote-addr xff=":req[x-forwarded-for]"'));
 }
+
+// raw body for Stripe's signature check, so it goes before express.json() and the rate limiter
+app.post("/api/v1/billing/webhook", express.raw({ type: "application/json" }), createStripeWebhookHandler());
 
 // Limit request with same API
 app.use("/api", globalRateLimiter);

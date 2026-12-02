@@ -33,6 +33,8 @@ export interface IBillingSubscriptionInput {
   stripeSubscriptionId: string;
   stripeCustomerId: string;
   stripePriceId?: string | null;
+  /** When we last read this subscription from Stripe; older reads are never written over newer ones. */
+  stripeSyncedAt?: Date | null;
 }
 
 export interface IBillingSubscriptionDoc extends IBillingSubscriptionInput, IBaseDoc {}
@@ -73,6 +75,7 @@ const billingSubscriptionSchema = new Schema<IBillingSubscriptionDoc>(
     stripeSubscriptionId: { type: String, required: true },
     stripeCustomerId: { type: String, required: true },
     stripePriceId: { type: String, default: null },
+    stripeSyncedAt: { type: Date, default: null },
   },
   { timestamps: true, toJSON: { virtuals: true } }
 );

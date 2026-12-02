@@ -81,6 +81,9 @@ export const getTaxMode = (): TAX_MODE => {
 
 const flag = (name: string) => process.env[name] === "true";
 
+/** Days a past-due subscription keeps its plan before paid features are blocked. */
+export const getGracePeriodDays = () => Number(process.env.BILLING_GRACE_PERIOD_DAYS || 7);
+
 export interface CheckoutConfig {
   /** Null until the client gives us the terms; checkout refuses to run without them. */
   termsVersion: string | null;
