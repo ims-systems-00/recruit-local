@@ -11,8 +11,7 @@ export const PLAN_OPTIONS: PlanOption[] = [
     yearlyMonthlyPrice: 49,
     priceUnit: 'Per Advert',
     annualBillingNote: 'One-time payment',
-    ctaLabel: 'Post Job',
-    isCurrent: true,
+    ctaLabel: 'Choose Single',
     isOneTime: true,
   },
   {

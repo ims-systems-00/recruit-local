@@ -4,14 +4,13 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import UpgradePlanBreadcrumb from '../components/upgrade-plan-breadcrumb';
-import SelectedPlanSummaryCard from '../components/selected-plan-summary-card';
+import PaymentDueCard from '../components/payment-due-card';
 import QuantityStepper from '../components/quantity-stepper';
 import {
   formatCurrency,
@@ -41,27 +40,27 @@ function AddonBreakdownCollapsible({
     <Collapsible
       open={isOpen}
       onOpenChange={setIsOpen}
-      className="rounded-xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs"
+      className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs"
     >
-      <CollapsibleTrigger className="flex w-full items-start justify-between gap-spacing-xl text-left cursor-pointer">
-        <div className="space-y-spacing-xs">
-          <h3 className="text-label-md font-label-md-strong! text-text-gray-primary">
-            {title}
-          </h3>
-          <p className="text-heading-sm font-heading-sm-strong! text-text-gray-primary">
+      <CollapsibleTrigger className="flex w-full items-center justify-between gap-spacing-xl text-left cursor-pointer">
+        <h3 className="text-label-md font-label-md-strong! text-text-gray-primary">
+          {title}
+        </h3>
+        <div className="flex items-center gap-spacing-md shrink-0">
+          <span className="text-label-lg font-label-lg-strong! text-text-gray-primary">
             {formatCurrency(subtotal)}
-          </p>
+          </span>
+          <span className="text-fg-gray-tertiary hover:text-text-gray-primary transition-colors">
+            {isOpen ? (
+              <ChevronUp className="size-4" />
+            ) : (
+              <ChevronDown className="size-4" />
+            )}
+          </span>
         </div>
-        <span className="mt-1 text-fg-gray-tertiary hover:text-text-gray-primary transition-colors">
-          {isOpen ? (
-            <ChevronUp className="size-5" />
-          ) : (
-            <ChevronDown className="size-5" />
-          )}
-        </span>
       </CollapsibleTrigger>
 
-      <CollapsibleContent className="mt-spacing-3xl">
+      <CollapsibleContent className="mt-spacing-2xl">
         {entries.length === 0 ? (
           <div className="flex items-center justify-between rounded-lg border border-dashed border-border-gray-primary bg-bg-gray-soft-secondary/50 px-spacing-2xl py-spacing-xl">
             <span className="text-body-sm text-text-gray-tertiary">
@@ -82,8 +81,8 @@ function AddonBreakdownCollapsible({
                 className="flex flex-col sm:flex-row sm:items-center justify-between gap-spacing-xl py-spacing-2xl"
               >
                 <div className="flex items-start gap-spacing-2xl min-w-0">
-                  <span className="text-label-sm text-text-gray-quaternary tabular-nums pt-0.5">
-                    {String(idx + 1).padStart(2, '0')}
+                  <span className="text-label-sm font-label-sm-strong! text-text-brand-primary tabular-nums pt-0.5">
+                    {idx + 1}
                   </span>
                   <div className="space-y-spacing-3xs min-w-0">
                     <p className="text-label-sm font-label-sm-strong! text-text-gray-primary">
@@ -95,7 +94,7 @@ function AddonBreakdownCollapsible({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-spacing-4xl shrink-0 pl-8 sm:pl-0">
+                <div className="flex items-center justify-between sm:justify-end gap-spacing-3xl shrink-0 pl-6 sm:pl-0">
                   <span className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
                     {entry.addon.isQuote
                       ? 'Quote'
@@ -128,10 +127,21 @@ export default function ReviewOrderSummaryPage() {
     oneOffAddonsSubtotal,
     vatAmount,
     totalPayableToday,
-    subsequentRecurringPayment,
     incrementAddon,
     decrementAddon,
   } = useUpgradePlan();
+
+  const planDisplayPrice = selectedPlan.isOneTime
+    ? selectedPlan.monthlyPrice
+    : billingCycle === 'yearly'
+      ? selectedPlan.yearlyMonthlyPrice
+      : selectedPlan.monthlyPrice;
+
+  const planPeriodSuffix = selectedPlan.isOneTime
+    ? selectedPlan.priceUnit
+    : billingCycle === 'yearly'
+      ? 'Per Month (Billed Annually)'
+      : selectedPlan.priceUnit;
 
   return (
     <div>
@@ -148,49 +158,42 @@ export default function ReviewOrderSummaryPage() {
       />
 
       <div className="p-spacing-4xl max-w-[1360px] mx-auto space-y-spacing-4xl">
-        {/* Top Header + Action Buttons */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-spacing-2xl">
-          <div className="space-y-spacing-2xs">
-            <h1 className="text-heading-sm! font-heading-sm-strong! text-text-gray-primary">
-              Review order Summary
-            </h1>
-            <p className="text-body-sm text-text-gray-tertiary">
-              Enhance your recruitment plan with optional add-ons.
-            </p>
-          </div>
-          <div className="flex items-center gap-spacing-xl">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => router.push('/recruiter/upgrade-plan/customise')}
-              className="h-10 rounded-lg border-border-gray-primary text-text-gray-secondary text-label-sm font-label-sm-strong! px-spacing-2xl cursor-pointer"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={() => router.push('/recruiter/upgrade-plan/checkout')}
-              className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-2xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
-            >
-              Continue &amp; Checkout
-            </Button>
-          </div>
+        {/* Page Heading */}
+        <div className="space-y-spacing-2xs">
+          <h1 className="text-heading-sm! font-heading-sm-strong! text-text-gray-primary">
+            Review order Summary
+          </h1>
+          <p className="text-body-sm text-text-gray-tertiary">
+            Enhance your recruitment plan with optional add-ons.
+          </p>
         </div>
-
-        <h2 className="text-label-lg font-label-lg-strong! text-text-gray-primary">
-          Order Breakdown
-        </h2>
 
         {/* 2-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-spacing-4xl items-start">
-          {/* Left Column */}
-          <div className="lg:col-span-7 space-y-spacing-3xl">
-            <SelectedPlanSummaryCard
-              plan={selectedPlan}
-              billingCycle={billingCycle}
-              showAnnualNote={false}
-              changePlanPlacement="bottom-right"
-            />
+          {/* Left Column: Breakdown Cards */}
+          <div className="lg:col-span-8 space-y-spacing-3xl">
+            {/* Current Plan Card */}
+            <div className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs space-y-spacing-xl">
+              <div className="flex items-center justify-between gap-spacing-xl">
+                <h2 className="text-label-md font-label-md-strong! text-text-gray-primary">
+                  Current Plan : {selectedPlan.name}
+                </h2>
+                <Link
+                  href="/recruiter/upgrade-plan/plans"
+                  className="text-label-sm font-label-sm-strong! text-text-brand-primary hover:underline shrink-0"
+                >
+                  Change Plan
+                </Link>
+              </div>
+              <div className="flex items-baseline gap-spacing-xs">
+                <span className="text-heading-sm font-heading-sm-strong! text-text-gray-primary">
+                  £{planDisplayPrice}
+                </span>
+                <span className="text-label-xs text-text-gray-quaternary">
+                  {planPeriodSuffix}
+                </span>
+              </div>
+            </div>
 
             <AddonBreakdownCollapsible
               title="Monthly add-ons"
@@ -210,34 +213,32 @@ export default function ReviewOrderSummaryPage() {
               onDecrement={decrementAddon}
             />
 
-            {/* VAT Card */}
-            <div className="rounded-xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs space-y-spacing-xs">
+            {/* VAT Horizontal Row Card */}
+            <div className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs flex items-center justify-between gap-spacing-xl">
               <p className="text-label-md font-label-md-strong! text-text-gray-primary">
                 VAT (20%)
               </p>
-              <p className="text-heading-sm font-heading-sm-strong! text-text-gray-primary">
+              <p className="text-label-lg font-label-lg-strong! text-text-gray-primary">
                 {formatCurrencyFixed(vatAmount)}
               </p>
             </div>
           </div>
 
-          {/* Right Column: Total Payable today */}
-          <div className="lg:col-span-5 lg:sticky lg:top-6">
-            <div className="rounded-xl border border-border-gray-secondary bg-bg-white p-spacing-4xl shadow-xs space-y-spacing-xl">
-              <p className="text-label-md font-label-md-strong! text-text-gray-secondary">
-                Total Payable today
-              </p>
-              <p className="text-heading-lg font-heading-lg-strong! text-text-gray-primary">
-                {formatCurrencyFixed(totalPayableToday)}
-              </p>
-              <p className="text-body-xs text-text-gray-tertiary">
-                {selectedPlan.isOneTime && monthlyAddonsSubtotal === 0
-                  ? 'One-time payment including VAT.'
-                  : billingCycle === 'yearly' && !selectedPlan.isOneTime
-                    ? `Subsequent annual payment: ${formatCurrencyFixed(subsequentRecurringPayment)} including VAT.`
-                    : `Subsequent monthly payment: ${formatCurrencyFixed(subsequentRecurringPayment)} including VAT.`}
-              </p>
-            </div>
+          {/* Right Column: Payment Due Card */}
+          <div className="lg:col-span-4 lg:sticky lg:top-6">
+            <PaymentDueCard
+              plan={selectedPlan}
+              billingCycle={billingCycle}
+              totalPayableToday={totalPayableToday}
+              primaryLabel="Continue & Checkout"
+              onPrimaryClick={() =>
+                router.push('/recruiter/upgrade-plan/checkout')
+              }
+              secondaryLabel="Cancel"
+              onSecondaryClick={() =>
+                router.push('/recruiter/upgrade-plan/customise')
+              }
+            />
           </div>
         </div>
       </div>

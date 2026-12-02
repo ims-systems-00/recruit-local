@@ -119,3 +119,18 @@ export const buyerInfoSchema = yup.object({
 });
 
 export type BuyerInfoFormValues = yup.InferType<typeof buyerInfoSchema>;
+
+export const cancelReasonSchema = yup.object({
+  reason: yup.string().required('Please select a reason for cancelling'),
+  otherReason: yup
+    .string()
+    .trim()
+    .default('')
+    .when('reason', {
+      is: 'Other',
+      then: (schema) => schema.required('Please enter your reason for cancelling'),
+      otherwise: (schema) => schema.optional(),
+    }),
+});
+
+export type CancelReasonFormValues = yup.InferType<typeof cancelReasonSchema>;

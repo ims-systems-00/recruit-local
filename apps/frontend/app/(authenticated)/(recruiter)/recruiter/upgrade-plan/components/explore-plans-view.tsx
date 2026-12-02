@@ -68,12 +68,14 @@ export default function ExplorePlansView() {
     mode: 'onSubmit',
   });
 
-  const handleSelectPlan = (plan: PlanOption) => {
-    if (plan.id === 'single') {
-      router.push('/recruiter/jobs');
-      return;
-    }
+  const bottomCurrentPlan = activeSubscription
+    ? PLAN_OPTIONS.find((plan) => plan.id === activeSubscription.planId) || null
+    : null;
+  const topPlans = activeSubscription
+    ? PLAN_OPTIONS.filter((plan) => plan.id !== activeSubscription.planId)
+    : PLAN_OPTIONS;
 
+  const handleSelectPlan = (plan: PlanOption) => {
     if (activeSubscription) {
       if (activeSubscription.planId === plan.id) {
         setSelectedPlanId(plan.id);
@@ -117,7 +119,7 @@ export default function ExplorePlansView() {
         ]}
       />
 
-      <div className="p-spacing-4xl max-w-[1360px] mx-auto space-y-spacing-5xl">
+      <div className="p-spacing-4xl max-w-[1360px] mx-auto space-y-spacing-4xl">
         {/* Page Heading */}
         <div className="space-y-spacing-2xs">
           <h1 className="text-heading-sm! font-heading-sm-strong! text-text-gray-primary">
@@ -160,18 +162,23 @@ export default function ExplorePlansView() {
           </button>
         </div>
 
-        {/* 4 Plan Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-spacing-3xl items-center">
-          {PLAN_OPTIONS.map((plan) => {
+        {/* Plan Cards: 4 columns on first visit, or remaining 3 columns when subscribed */}
+        <div
+          className={cn(
+            'grid grid-cols-1 gap-spacing-3xl items-center',
+            activeSubscription
+              ? 'md:grid-cols-3'
+              : 'md:grid-cols-2 xl:grid-cols-4',
+          )}
+        >
+          {topPlans.map((plan) => {
             const displayPrice = plan.isOneTime
               ? plan.monthlyPrice
               : billingCycle === 'yearly'
                 ? plan.yearlyMonthlyPrice
                 : plan.monthlyPrice;
 
-            const isCurrentPlan = activeSubscription
-              ? activeSubscription.planId === plan.id
-              : !!plan.isCurrent;
+            const isCurrentBadge = !activeSubscription && !!plan.isCurrent;
 
             return (
               <div
@@ -179,8 +186,8 @@ export default function ExplorePlansView() {
                 className={cn(
                   'bg-bg-white rounded-2xl border border-border-gray-secondary p-spacing-4xl shadow-xs flex flex-col justify-between transition-all',
                   plan.isPopular
-                    ? 'border-border-brand-primary py-spacing-6xl shadow-sm'
-                    : 'min-h-[275px]',
+                    ? 'border-border-brand-primary py-spacing-6xl shadow-sm min-h-[300px]'
+                    : 'min-h-[268px]',
                 )}
               >
                 <div className="space-y-spacing-4xl">
@@ -191,12 +198,12 @@ export default function ExplorePlansView() {
                         {plan.name}
                       </h3>
                       <div className="flex items-center gap-spacing-xs">
-                        {isCurrentPlan && (
+                        {isCurrentBadge && (
                           <span className="inline-flex items-center rounded-md bg-bg-success-soft-primary border border-border-success/20 px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong! text-text-success">
                             Current
                           </span>
                         )}
-                        {plan.isPopular && !isCurrentPlan && (
+                        {plan.isPopular && (
                           <span className="inline-flex items-center gap-spacing-2xs whitespace-nowrap rounded-md border border-others-brand-light bg-others-brand-brand-zero px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong!">
                             <Flame className="size-3 text-others-brand-default" />
                             <span className="text-others-brand-dark">
@@ -229,9 +236,7 @@ export default function ExplorePlansView() {
                     onClick={() => handleSelectPlan(plan)}
                     className="w-full h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! hover:bg-bg-brand-solid-primary/90 cursor-pointer"
                   >
-                    {isCurrentPlan && activeSubscription
-                      ? 'Manage Add-ons'
-                      : plan.ctaLabel}
+                    {plan.ctaLabel}
                   </Button>
 
                   {plan.hasContactSales && (
@@ -262,25 +267,80 @@ export default function ExplorePlansView() {
           })}
         </div>
 
+        {/* Full-Width Bottom Banner (shown only when user has an active subscription) */}
+        {bottomCurrentPlan && (
+          <div className="rounded-2xl border border-border-gray-secondary bg-bg-white px-spacing-4xl py-spacing-3xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-spacing-2xl">
+            <div className="space-y-spacing-2xs">
+              <div className="flex items-center gap-spacing-sm flex-wrap">
+                <h3 className="text-label-md font-label-md-strong! text-text-gray-primary">
+                  {bottomCurrentPlan.isOneTime
+                    ? `Just hiring once? ${bottomCurrentPlan.name}`
+                    : `Your current plan: ${bottomCurrentPlan.name}`}
+                </h3>
+                <span className="inline-flex items-center rounded-md bg-bg-success-soft-primary border border-border-success/20 px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong! text-text-success">
+                  Current
+                </span>
+              </div>
+              <p className="text-label-xs text-text-gray-tertiary">
+                {bottomCurrentPlan.isOneTime
+                  ? 'For one-time hiring. No subscription, pay per advert.'
+                  : bottomCurrentPlan.subtitle}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between sm:justify-end gap-spacing-3xl shrink-0">
+              <div className="flex items-baseline gap-spacing-xs">
+                <span className="text-heading-sm font-heading-sm-strong! text-text-gray-primary">
+                  £
+                  {bottomCurrentPlan.isOneTime
+                    ? bottomCurrentPlan.monthlyPrice
+                    : billingCycle === 'yearly'
+                      ? bottomCurrentPlan.yearlyMonthlyPrice
+                      : bottomCurrentPlan.monthlyPrice}
+                </span>
+                <span className="text-label-xs text-text-gray-quaternary">
+                  {bottomCurrentPlan.priceUnit}
+                </span>
+              </div>
+
+              <Button
+                type="button"
+                onClick={() => handleSelectPlan(bottomCurrentPlan)}
+                className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-3xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
+              >
+                Manage Add-ons
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Features Comparison Table */}
         <div className="rounded-xl border border-border-gray-secondary bg-bg-white overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow className="bg-bg-gray-soft-secondary border-b border-border-gray-secondary hover:bg-bg-gray-soft-secondary">
-                <TableHead className="w-[38%] min-w-[260px] py-spacing-2xl px-spacing-3xl text-label-sm font-label-sm-strong! text-text-gray-primary">
-                  Features
+                <TableHead className="w-[38%] min-w-[260px] py-spacing-2xl px-spacing-3xl text-label-sm font-label-sm-strong! text-text-gray-secondary">
+                  Feature
                 </TableHead>
-                <TableHead className="py-spacing-2xl px-spacing-2xl text-label-sm font-label-sm-strong! text-text-gray-primary">
-                  Single
+                <TableHead className="py-spacing-2xl px-spacing-2xl text-label-sm font-label-sm-strong! text-text-gray-secondary">
+                  <span className="inline-flex items-center border-l border-border-gray-primary pl-spacing-xl">
+                    Single
+                  </span>
                 </TableHead>
-                <TableHead className="py-spacing-2xl px-spacing-2xl text-label-sm font-label-sm-strong! text-text-gray-primary">
-                  Bronze
+                <TableHead className="py-spacing-2xl px-spacing-2xl text-label-sm font-label-sm-strong! text-text-gray-secondary">
+                  <span className="inline-flex items-center border-l border-border-gray-primary pl-spacing-xl">
+                    Bronze
+                  </span>
                 </TableHead>
-                <TableHead className="py-spacing-2xl px-spacing-2xl text-label-sm font-label-sm-strong! text-text-gray-primary">
-                  Silver
+                <TableHead className="py-spacing-2xl px-spacing-2xl text-label-sm font-label-sm-strong! text-text-gray-secondary">
+                  <span className="inline-flex items-center border-l border-border-gray-primary pl-spacing-xl">
+                    Silver
+                  </span>
                 </TableHead>
-                <TableHead className="py-spacing-2xl px-spacing-2xl text-label-sm font-label-sm-strong! text-text-gray-primary">
-                  Gold
+                <TableHead className="py-spacing-2xl px-spacing-2xl text-label-sm font-label-sm-strong! text-text-gray-secondary">
+                  <span className="inline-flex items-center border-l border-border-gray-primary pl-spacing-xl">
+                    Gold
+                  </span>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -294,16 +354,24 @@ export default function ExplorePlansView() {
                     {row.feature}
                   </TableCell>
                   <TableCell className="py-spacing-2xl px-spacing-2xl">
-                    <FeatureCellRenderer value={row.single} />
+                    <div className="pl-spacing-xl">
+                      <FeatureCellRenderer value={row.single} />
+                    </div>
                   </TableCell>
                   <TableCell className="py-spacing-2xl px-spacing-2xl">
-                    <FeatureCellRenderer value={row.bronze} />
+                    <div className="pl-spacing-xl">
+                      <FeatureCellRenderer value={row.bronze} />
+                    </div>
                   </TableCell>
                   <TableCell className="py-spacing-2xl px-spacing-2xl">
-                    <FeatureCellRenderer value={row.silver} />
+                    <div className="pl-spacing-xl">
+                      <FeatureCellRenderer value={row.silver} />
+                    </div>
                   </TableCell>
                   <TableCell className="py-spacing-2xl px-spacing-2xl">
-                    <FeatureCellRenderer value={row.gold} />
+                    <div className="pl-spacing-xl">
+                      <FeatureCellRenderer value={row.gold} />
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

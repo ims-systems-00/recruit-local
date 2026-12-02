@@ -867,7 +867,7 @@ export default function CheckoutPage() {
         <DialogContent className="sm:max-w-[500px] rounded-2xl bg-bg-white border-border-gray-secondary p-spacing-4xl gap-spacing-3xl">
           <DialogHeader className="text-left space-y-spacing-md">
             <DialogTitle className="text-label-xl font-label-xl-strong! text-text-gray-primary">
-              {activatedInvoice?.planName} Plan Activated
+              {activatedInvoice?.planName} Activated
             </DialogTitle>
             <DialogDescription className="text-body-sm text-text-gray-tertiary leading-relaxed">
               Your {activatedInvoice?.planName} plan is successfully activated

@@ -101,7 +101,8 @@ interface UpgradePlanContextValue {
   invoiceRecord: InvoiceRecord | null;
   activeSubscription: ActiveSubscription | null;
   setAutoRenewal: (enabled: boolean) => void;
-  cancelSubscription: () => void;
+  cancelSubscription: (reason?: string) => void;
+  reactivateSubscription: () => void;
   payUpcomingInvoice: (invoiceNo: string) => void;
   completePurchase: () => InvoiceRecord;
 }
@@ -393,11 +394,34 @@ export function UpgradePlanProvider({
     });
   }, []);
 
-  const cancelSubscription = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      activeSubscription: null,
-    }));
+  const cancelSubscription = useCallback((reason?: string) => {
+    setState((prev) => {
+      if (!prev.activeSubscription) return prev;
+      return {
+        ...prev,
+        activeSubscription: {
+          ...prev.activeSubscription,
+          autoRenewal: false,
+          isCancelled: true,
+          cancellationReason: reason,
+        },
+      };
+    });
+  }, []);
+
+  const reactivateSubscription = useCallback(() => {
+    setState((prev) => {
+      if (!prev.activeSubscription) return prev;
+      return {
+        ...prev,
+        activeSubscription: {
+          ...prev.activeSubscription,
+          autoRenewal: true,
+          isCancelled: false,
+          cancellationReason: undefined,
+        },
+      };
+    });
   }, []);
 
   const payUpcomingInvoice = useCallback((invoiceNo: string) => {
@@ -585,8 +609,10 @@ export function UpgradePlanProvider({
       planName: selectedPlan.name,
       billingCycle: state.billingCycle,
       autoRenewal: true,
+      isCancelled: false,
       renewedDate: formatDayShortMonth(now),
       nextRenewalDate: formatDayShortMonth(validUntil),
+      validUntilDate: formatDisplayDate(validUntil),
       renewalAmountExclVat: renewalSubtotal,
       monthlyAddonsSubtotal,
       oneOffAddonsSubtotal,
@@ -650,6 +676,7 @@ export function UpgradePlanProvider({
       activeSubscription: state.activeSubscription,
       setAutoRenewal,
       cancelSubscription,
+      reactivateSubscription,
       payUpcomingInvoice,
       completePurchase,
     }),
@@ -677,6 +704,7 @@ export function UpgradePlanProvider({
       updateCheckoutForm,
       setAutoRenewal,
       cancelSubscription,
+      reactivateSubscription,
       payUpcomingInvoice,
       completePurchase,
     ],

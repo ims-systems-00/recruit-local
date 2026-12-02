@@ -109,8 +109,11 @@ export interface ActiveSubscription {
   planName: string;
   billingCycle: BillingCycle;
   autoRenewal: boolean;
+  isCancelled?: boolean;
+  cancellationReason?: string;
   renewedDate: string;
   nextRenewalDate: string;
+  validUntilDate: string;
   renewalAmountExclVat: number;
   monthlyAddonsSubtotal: number;
   oneOffAddonsSubtotal: number;

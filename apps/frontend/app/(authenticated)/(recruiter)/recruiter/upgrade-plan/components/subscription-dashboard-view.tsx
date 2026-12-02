@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   ChevronDown,
   ChevronLeft,
@@ -45,6 +46,7 @@ import {
 } from '@/components/ui/table';
 import UpgradePlanBreadcrumb from './upgrade-plan-breadcrumb';
 import InvoiceDetailDialog from './invoice-detail-dialog';
+import CancelSubscriptionDialog from './cancel-subscription-dialog';
 import {
   formatCurrency,
   formatCurrencyFixed,
@@ -73,24 +75,24 @@ function ActiveAddonCollapsible({
     <Collapsible
       open={isOpen}
       onOpenChange={setIsOpen}
-      className="rounded-xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs"
+      className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs"
     >
-      <CollapsibleTrigger className="flex w-full items-start justify-between gap-spacing-xl text-left cursor-pointer">
-        <div className="space-y-spacing-xs">
-          <h3 className="text-label-md font-label-md-strong! text-text-gray-primary">
-            {title}
-          </h3>
-          <p className="text-heading-sm font-heading-sm-strong! text-text-gray-primary">
+      <CollapsibleTrigger className="flex w-full items-center justify-between gap-spacing-xl text-left cursor-pointer">
+        <h3 className="text-label-md font-label-md-strong! text-text-gray-primary">
+          {title}
+        </h3>
+        <div className="flex items-center gap-spacing-md shrink-0">
+          <span className="text-label-lg font-label-lg-strong! text-text-gray-primary">
             {formatCurrency(subtotal)}
-          </p>
+          </span>
+          <span className="text-fg-gray-tertiary hover:text-text-gray-primary transition-colors">
+            {isOpen ? (
+              <ChevronUp className="size-4" />
+            ) : (
+              <ChevronDown className="size-4" />
+            )}
+          </span>
         </div>
-        <span className="mt-1 text-fg-gray-tertiary hover:text-text-gray-primary transition-colors">
-          {isOpen ? (
-            <ChevronUp className="size-5" />
-          ) : (
-            <ChevronDown className="size-5" />
-          )}
-        </span>
       </CollapsibleTrigger>
 
       <CollapsibleContent className="mt-spacing-3xl">
@@ -107,15 +109,15 @@ function ActiveAddonCollapsible({
             </Link>
           </div>
         ) : (
-          <div className="divide-y divide-border-gray-secondary border-t border-border-gray-secondary">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-spacing-xl">
             {addons.map((addon, idx) => (
               <div
                 key={addon.id}
-                className="flex items-center justify-between gap-spacing-xl py-spacing-2xl"
+                className="rounded-xl border border-border-gray-secondary bg-bg-white p-spacing-2xl flex items-start justify-between gap-spacing-lg"
               >
-                <div className="flex items-start gap-spacing-2xl min-w-0">
-                  <span className="text-label-sm text-text-gray-quaternary tabular-nums pt-0.5">
-                    {String(idx + 1).padStart(2, '0')}
+                <div className="flex items-start gap-spacing-xl min-w-0">
+                  <span className="text-label-sm font-label-sm-strong! text-text-brand-primary tabular-nums pt-0.5">
+                    {idx + 1}
                   </span>
                   <div className="space-y-spacing-3xs min-w-0">
                     <p className="text-label-sm font-label-sm-strong! text-text-gray-primary">
@@ -128,7 +130,7 @@ function ActiveAddonCollapsible({
                   </div>
                 </div>
 
-                <span className="inline-flex items-center rounded-md border border-border-success/20 bg-bg-success-soft-primary px-spacing-md py-spacing-2xs text-label-xs font-label-xs-strong! text-text-success shrink-0">
+                <span className="inline-flex items-center rounded-md border border-border-success/20 bg-bg-success-soft-primary px-spacing-md py-spacing-3xs text-label-xs font-label-xs-strong! text-text-success shrink-0">
                   {addon.status}
                 </span>
               </div>
@@ -146,6 +148,7 @@ export default function SubscriptionDashboardView() {
     activeSubscription,
     setAutoRenewal,
     cancelSubscription,
+    reactivateSubscription,
     payUpcomingInvoice,
   } = useUpgradePlan();
 
@@ -153,7 +156,7 @@ export default function SubscriptionDashboardView() {
     'overview',
   );
   const [turnOffAutoOpen, setTurnOffAutoOpen] = useState(false);
-  const [cancelSubOpen, setCancelSubOpen] = useState(false);
+  const [cancelFlowOpen, setCancelFlowOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(
     null,
   );
@@ -189,10 +192,9 @@ export default function SubscriptionDashboardView() {
     toast.success('Auto-renewal has been turned off.');
   };
 
-  const handleConfirmCancelSub = () => {
-    cancelSubscription();
-    setCancelSubOpen(false);
-    toast.success('Your subscription has been cancelled.');
+  const handleReactivate = () => {
+    reactivateSubscription();
+    toast.success(`${activeSubscription.planName} subscription reactivated.`);
   };
 
   const handleDownloadInvoicePdf = () => {
@@ -243,24 +245,48 @@ export default function SubscriptionDashboardView() {
           <TabsContent value="overview" className="space-y-spacing-3xl">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-spacing-3xl">
               {/* Current Plan Card */}
-              <div className="rounded-xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs flex flex-col justify-between gap-spacing-3xl">
+              <div className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs flex flex-col justify-between gap-spacing-3xl">
                 <div className="flex items-start justify-between gap-spacing-xl">
                   <div className="space-y-spacing-xs">
-                    <h2 className="text-label-md font-label-md-strong! text-text-gray-primary">
-                      You are in {activeSubscription.planName}
-                    </h2>
+                    <p className="text-label-xs font-label-xs-strong! uppercase tracking-wider text-text-gray-tertiary">
+                      CURRENT PLAN
+                    </p>
+                    <div className="flex items-center gap-spacing-sm flex-wrap">
+                      <h2 className="text-heading-sm! font-heading-sm-strong! text-text-gray-primary">
+                        {activeSubscription.planName}
+                      </h2>
+                      {activeSubscription.isCancelled && (
+                        <span className="inline-flex items-center rounded-md bg-bg-error-soft-primary border border-border-error-secondary px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong! text-text-error-primary">
+                          Cancelled
+                        </span>
+                      )}
+                    </div>
                     <p className="text-body-xs text-text-gray-tertiary">
-                      Renewed Plan {activeSubscription.renewedDate}
+                      {activeSubscription.isCancelled
+                        ? `Active until ${activeSubscription.validUntilDate}`
+                        : `Renewed ${activeSubscription.renewedDate}`}
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setCancelSubOpen(true)}
-                    className="h-9 rounded-lg border-border-gray-primary text-text-gray-primary text-label-xs font-label-xs-strong! px-spacing-xl cursor-pointer shrink-0"
-                  >
-                    Cancel Subscription
-                  </Button>
+
+                  {activeSubscription.isCancelled ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleReactivate}
+                      className="h-9 rounded-lg border-border-brand-primary text-text-brand-primary text-label-xs font-label-xs-strong! px-spacing-xl cursor-pointer shrink-0 hover:bg-bg-brand-soft-primary"
+                    >
+                      Reactivate Plan
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setCancelFlowOpen(true)}
+                      className="h-9 rounded-lg border-border-gray-primary text-text-gray-primary text-label-xs font-label-xs-strong! px-spacing-xl cursor-pointer shrink-0"
+                    >
+                      Cancel Subscription
+                    </Button>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-spacing-xl border-t border-border-gray-secondary pt-spacing-2xl">
@@ -268,6 +294,7 @@ export default function SubscriptionDashboardView() {
                     <Switch
                       id="auto-renewal-toggle"
                       checked={activeSubscription.autoRenewal}
+                      disabled={activeSubscription.isCancelled}
                       onCheckedChange={handleAutoRenewalChange}
                       className="data-[state=checked]:bg-bg-brand-solid-primary cursor-pointer"
                     />
@@ -281,36 +308,40 @@ export default function SubscriptionDashboardView() {
 
                   <Link
                     href="/recruiter/upgrade-plan/plans"
-                    className="text-label-sm font-label-sm-strong! text-text-brand-primary hover:underline"
+                    className="inline-flex items-center gap-spacing-xs text-label-sm font-label-sm-strong! text-text-brand-primary hover:underline"
                   >
-                    Explore more plans
+                    <span>Explore more plans</span>
+                    <ArrowRight className="size-4" />
                   </Link>
                 </div>
               </div>
 
-              {/* Next Renewal Payment Card */}
-              <div className="rounded-xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs flex flex-col justify-between gap-spacing-3xl">
+              {/* Payment Due Card */}
+              <div className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs flex flex-col justify-between gap-spacing-3xl">
                 <div className="space-y-spacing-xs">
-                  <div className="flex items-baseline gap-spacing-xs">
-                    <span className="text-label-xl font-label-xl-strong! text-text-gray-primary">
+                  <p className="text-label-xs font-label-xs-strong! uppercase tracking-wider text-text-gray-tertiary">
+                    PAYMENT DUE
+                  </p>
+                  <div className="flex items-baseline gap-spacing-xs flex-wrap">
+                    <span className="text-heading-sm font-heading-sm-strong! text-text-gray-primary">
                       {formatCurrencyFixed(
                         activeSubscription.renewalAmountExclVat,
                       )}
                     </span>
                     <span className="text-body-xs text-text-gray-quaternary">
-                      + 20% (VAT)
+                      + 20% (VAT) Included
                     </span>
                   </div>
                   <p className="text-body-xs text-text-gray-tertiary">
-                    Next renewal date {activeSubscription.nextRenewalDate}
+                    Next renewal {activeSubscription.nextRenewalDate}
                   </p>
                 </div>
 
-                <div className="flex justify-end">
+                <div className="border-t border-border-gray-secondary pt-spacing-2xl">
                   <Button
                     type="button"
                     onClick={() => router.push('/recruiter/upgrade-plan/checkout')}
-                    className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-2xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
+                    className="w-full h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! hover:bg-bg-brand-solid-primary/90 cursor-pointer"
                   >
                     Complete Payment Now
                   </Button>
@@ -571,41 +602,14 @@ export default function SubscriptionDashboardView() {
         </DialogContent>
       </Dialog>
 
-      {/* Cancel Subscription Confirmation Dialog */}
-      <Dialog open={cancelSubOpen} onOpenChange={setCancelSubOpen}>
-        <DialogContent className="sm:max-w-[460px] rounded-2xl bg-bg-white border-border-gray-secondary p-spacing-4xl gap-spacing-3xl">
-          <DialogHeader className="text-left space-y-spacing-md">
-            <DialogTitle className="text-label-xl font-label-xl-strong! text-text-gray-primary">
-              Cancel Subscription
-            </DialogTitle>
-            <DialogDescription className="text-body-sm text-text-gray-tertiary leading-relaxed">
-              Are you sure you want to cancel your{' '}
-              <span className="font-body-sm-strong! text-text-gray-primary">
-                {activeSubscription.planName}
-              </span>{' '}
-              subscription? You can choose a new plan anytime.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-spacing-xl pt-spacing-xs">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setCancelSubOpen(false)}
-              className="h-10 rounded-lg border-border-gray-primary text-text-gray-secondary text-label-sm font-label-sm-strong! cursor-pointer"
-            >
-              Keep Plan
-            </Button>
-            <Button
-              type="button"
-              onClick={handleConfirmCancelSub}
-              className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! hover:bg-bg-brand-solid-primary/90 cursor-pointer"
-            >
-              Cancel Subscription
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* 3-Step Cancel Subscription Dialog */}
+      <CancelSubscriptionDialog
+        open={cancelFlowOpen}
+        onOpenChange={setCancelFlowOpen}
+        planName={activeSubscription.planName}
+        validUntilDate={activeSubscription.validUntilDate}
+        onConfirmCancel={cancelSubscription}
+      />
 
       {/* Invoice Detail Modal */}
       <InvoiceDetailDialog
