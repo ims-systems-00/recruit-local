@@ -35,6 +35,36 @@ export const resolveTenantId = async (metadata: Stripe.Metadata | null | undefin
   return account ? String(account.tenantId) : null;
 };
 
+/** Always with the schedule expanded, so the sync can see a scheduled downgrade. */
+export const retrieveSubscription = (stripe: Stripe, id: string) =>
+  stripe.subscriptions.retrieve(id, { expand: ["schedule"] });
+
+/** A scheduled downgrade: the last schedule phase that moves to a different price. */
+const pendingChangeFrom = async (schedule: Stripe.SubscriptionSchedule, currentPriceId?: string) => {
+  const next = [...schedule.phases].reverse().find((phase) => idOf(phase.items[0]?.price) !== currentPriceId);
+  if (!next) return null;
+
+  const price = await CataloguePrice.findOne({ stripePriceId: idOf(next.items[0].price) }).lean();
+  if (!price?.tier) return null;
+
+  return {
+    tier: price.tier,
+    priceCode: price.priceCode,
+    priceVersion: price.version,
+    effectiveAt: fromUnix(next.start_date)!,
+    stripeScheduleId: schedule.id,
+  };
+};
+
+// null schedule = nothing pending; an unexpanded id tells us nothing, so leave pendingChange alone
+const pendingChangeFields = async (subscription: Stripe.Subscription, currentPriceId?: string) => {
+  if (subscription.schedule === null) return { pendingChange: null };
+  if (subscription.schedule && typeof subscription.schedule === "object") {
+    return { pendingChange: await pendingChangeFrom(subscription.schedule, currentPriceId) };
+  }
+  return {};
+};
+
 /**
  * Everything needed to write a Stripe subscription locally, read outside the transaction.
  * Returns null for subscriptions that aren't ours (no tenant).
@@ -85,6 +115,7 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
     stripeCustomerId: idOf(subscription.customer)!,
     stripePriceId,
     stripeSyncedAt: syncedAt,
+    ...(await pendingChangeFields(subscription, stripePriceId)),
     // paid again, so any grace period is over
     ...(status === SUBSCRIPTION_STATUS.ACTIVE ? { pastDueAt: null, graceEndsAt: null } : {}),
   };

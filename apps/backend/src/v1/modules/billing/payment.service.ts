@@ -8,7 +8,13 @@ import { CataloguePrice } from "../../../models/catalogue-price.model";
 import { Payment } from "../../../models/payment.model";
 import { getGracePeriodDays } from "./billing.config";
 import { invoiceTaxAmount } from "./billing.dto";
-import { fromUnix, idOf, prepareSubscriptionSync, resolveTenantId } from "./subscription-sync.service";
+import {
+  fromUnix,
+  idOf,
+  prepareSubscriptionSync,
+  resolveTenantId,
+  retrieveSubscription,
+} from "./subscription-sync.service";
 
 type InvoiceOutcome = "paid" | "failed";
 
@@ -37,7 +43,7 @@ export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now:
   }
 
   const subscriptionSync = stripeSubscriptionId
-    ? await prepareSubscriptionSync(await stripe.subscriptions.retrieve(stripeSubscriptionId), now)
+    ? await prepareSubscriptionSync(await retrieveSubscription(stripe, stripeSubscriptionId), now)
     : null;
 
   const linePriceId = idOf(invoice.lines.data[0]?.pricing?.price_details?.price);

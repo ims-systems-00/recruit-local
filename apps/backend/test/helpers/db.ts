@@ -6,6 +6,8 @@ import { afterAll, afterEach, beforeAll, inject } from "vitest";
 export const useTestDb = ({ autoIndex = true } = {}) => {
   beforeAll(async () => {
     await mongoose.connect(inject("mongoUri"), { dbName: `rl-test-${randomUUID()}`, autoIndex });
+    // a transaction on a collection whose index is still building fails with "catalog changes"
+    await Promise.all(mongoose.modelNames().map((name) => mongoose.model(name).init()));
   });
 
   afterEach(async () => {

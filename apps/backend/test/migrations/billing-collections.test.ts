@@ -2,6 +2,8 @@ import mongoose, { Model } from "mongoose";
 import { describe, expect, it } from "vitest";
 import { useTestDb } from "../helpers/db";
 import migration from "../../src/migrations/20261202120000-billing-collections.js";
+import planChangesMigration from "../../src/migrations/20261202130000-billing-plan-changes.js";
+import { BillingPlanChange } from "../../src/models/billing-plan-change.model";
 import { CataloguePrice } from "../../src/models/catalogue-price.model";
 import { BillingAccount } from "../../src/models/billing-account.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
@@ -18,6 +20,7 @@ const MODELS: Model<any>[] = [
   Payment,
   StripeEvent,
   Feature,
+  BillingPlanChange,
 ];
 
 type IndexSpec = { key: unknown; unique?: boolean; partialFilterExpression?: unknown };
@@ -37,6 +40,7 @@ describe("billing collections migration", () => {
 
   it("creates exactly the indexes the schemas declare", async () => {
     await migration.up(db());
+    await planChangesMigration.up(db());
 
     for (const model of MODELS) {
       const fromSchema = model.schema.indexes().map(([key, options]) => ({ key, ...options }) as IndexSpec);
@@ -57,6 +61,12 @@ describe("billing collections migration", () => {
     await migration.up(db());
     await db().collection("payments").insertOne({ grossAmount: 1 });
     await expect(migration.down(db())).rejects.toThrow(/Refusing to drop "payments"/);
+  });
+
+  it("refuses to roll back plan changes while they hold accepted terms", async () => {
+    await planChangesMigration.up(db());
+    await db().collection("billingplanchanges").insertOne({ termsVersion: "2026-12-01" });
+    await expect(planChangesMigration.down(db())).rejects.toThrow(/Refusing to drop "billingplanchanges"/);
   });
 
   it("drops the collections when they're empty", async () => {

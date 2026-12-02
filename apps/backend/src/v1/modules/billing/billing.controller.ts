@@ -9,6 +9,7 @@ import * as pricingService from "./pricing.service";
 import * as featureService from "./feature.service";
 import * as checkoutService from "./checkout.service";
 import * as subscriptionService from "./subscription.service";
+import * as planChangeService from "./plan-change.service";
 
 export const publicPricing = async (_params: ControllerParams) =>
   new ApiResponse({
@@ -116,6 +117,39 @@ export const cancelSubscription = async ({ req }: ControllerParams) => {
     statusCode: StatusCodes.OK,
     data: await subscriptionService.cancelSubscription(tenantId),
     fieldName: "cancellation",
+  });
+};
+
+export const planChangePreview = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Plan change preview.",
+    statusCode: StatusCodes.OK,
+    data: await planChangeService.previewPlanChange(tenantId, req.body.priceCode),
+    fieldName: "preview",
+  });
+};
+
+export const changePlan = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Plan changed.",
+    statusCode: StatusCodes.OK,
+    data: await planChangeService.changePlan({ tenantId, userId: req.session.user._id!, input: req.body }),
+    fieldName: "change",
+  });
+};
+
+export const cancelPendingChange = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Scheduled plan change cancelled.",
+    statusCode: StatusCodes.OK,
+    data: await planChangeService.cancelPendingChange(tenantId),
+    fieldName: "subscription",
   });
 };
 

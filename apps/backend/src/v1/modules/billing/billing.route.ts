@@ -6,17 +6,22 @@ import {
   checkoutQuoteBodySchema,
   checkoutSessionParamsSchema,
   featureKeyParamsSchema,
+  planChangeBodySchema,
+  planChangePreviewBodySchema,
   updateFeatureBodySchema,
 } from "./billing.validation";
 import {
   billingOverview,
   billingPortal,
+  cancelPendingChange,
   cancelSubscription,
+  changePlan,
   checkout,
   checkoutQuote,
   checkoutStatus,
   invoices,
   keepSubscription,
+  planChangePreview,
   updateFeature,
 } from "./billing.controller";
 
@@ -31,6 +36,13 @@ router.get("/checkout/:sessionId", validateParams(checkoutSessionParamsSchema), 
 router.get("/subscription", handleController(billingOverview));
 router.post("/subscription/cancel", handleController(cancelSubscription));
 router.post("/subscription/keep", handleController(keepSubscription));
+router.post(
+  "/subscription/change/preview",
+  validateBody(planChangePreviewBodySchema),
+  handleController(planChangePreview)
+);
+router.post("/subscription/change", parseBody(planChangeBodySchema), handleController(changePlan));
+router.delete("/subscription/pending-change", handleController(cancelPendingChange));
 router.get("/invoices", handleController(invoices));
 router.post("/portal", handleController(billingPortal));
 

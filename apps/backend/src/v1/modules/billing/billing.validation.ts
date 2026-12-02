@@ -19,6 +19,19 @@ export const checkoutBodySchema = Joi.object({
   paymentMethod: Joi.string().valid("checkout", "invoice").default("checkout").label("Payment method"),
 });
 
+export const planChangePreviewBodySchema = Joi.object({ priceCode });
+
+export const planChangeBodySchema = Joi.object({
+  priceCode,
+  acceptTerms: Joi.boolean()
+    .valid(true)
+    .required()
+    .messages({ "any.only": "You must accept the terms to continue." })
+    .label("Accept terms"),
+  termsVersion: Joi.string().max(100).required().label("Terms version"),
+  prorationDate: Joi.number().integer().positive().allow(null).label("Proration date"),
+});
+
 export const checkoutSessionParamsSchema = Joi.object({
   sessionId: Joi.string()
     .pattern(/^(cs|sub)_[A-Za-z0-9_]+$/)

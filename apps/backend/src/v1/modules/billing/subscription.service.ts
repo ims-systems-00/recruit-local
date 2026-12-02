@@ -28,20 +28,21 @@ interface Deps {
 
 const INVOICE_LIMIT = 24;
 
-const unix = (date: Date) => Math.floor(date.getTime() / 1000);
+export const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 
 const findCurrentSubscription = (tenantId: string) =>
   BillingSubscription.findOne({ tenantId, status: { $in: LIVE_SUBSCRIPTION_STATUSES } })
     .sort({ createdAt: -1 })
     .lean();
 
-const requireCurrentSubscription = async (tenantId: string) => {
+export const requireCurrentSubscription = async (tenantId: string) => {
   const subscription = await findCurrentSubscription(tenantId);
   if (!subscription) throw new NotFoundException("Your organisation doesn't have a plan.");
   return subscription;
 };
 
-const reload = async (id: unknown) => toSubscriptionDto((await BillingSubscription.findById(id).lean())!);
+export const loadSubscriptionDto = async (id: unknown) =>
+  toSubscriptionDto((await BillingSubscription.findById(id).lean())!);
 
 const requireStripeCustomer = async (tenantId: string) => {
   const account = await BillingAccount.findOne({ tenantId }).lean();
@@ -109,9 +110,7 @@ export const cancelSubscription = async (
   );
 
   await syncSubscriptionNow(updated);
-  if (scheduleId) await BillingSubscription.updateOne({ _id: local._id }, { $set: { pendingChange: null } });
-
-  return { subscription: await reload(local._id), droppedPendingChange: Boolean(scheduleId) };
+  return { subscription: await loadSubscriptionDto(local._id), droppedPendingChange: Boolean(scheduleId) };
 };
 
 /** Undoes a cancellation before the plan ends. */
@@ -130,5 +129,5 @@ export const keepSubscription = async (
   );
 
   await syncSubscriptionNow(updated);
-  return reload(local._id);
+  return loadSubscriptionDto(local._id);
 };

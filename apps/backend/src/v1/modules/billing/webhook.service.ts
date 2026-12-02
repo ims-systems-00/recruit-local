@@ -6,7 +6,7 @@ import { withTransaction } from "../../../common/helper/database-transaction";
 import { logger } from "../../../common/helper/logger";
 import { BillingCheckout } from "../../../models/billing-checkout.model";
 import { StripeEvent } from "../../../models/stripe-event.model";
-import { idOf, prepareSubscriptionSync } from "./subscription-sync.service";
+import { idOf, prepareSubscriptionSync, retrieveSubscription } from "./subscription-sync.service";
 import { prepareInvoiceSync, prepareRefundSync } from "./payment.service";
 
 export interface WebhookDeps {
@@ -23,7 +23,7 @@ type Handler = (event: Stripe.Event, ctx: Required<WebhookDeps>) => Promise<Appl
 const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 
 const syncSubscriptionById = async (ctx: Required<WebhookDeps>, subscriptionId: string) => {
-  const subscription = await ctx.stripe.subscriptions.retrieve(subscriptionId);
+  const subscription = await retrieveSubscription(ctx.stripe, subscriptionId);
   return prepareSubscriptionSync(subscription, ctx.now);
 };
 

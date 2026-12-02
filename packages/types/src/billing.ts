@@ -240,6 +240,36 @@ export interface CancelSubscriptionResultDto {
   droppedPendingChange: boolean;
 }
 
+export enum PLAN_CHANGE_KIND {
+  UPGRADE = 'upgrade',
+  DOWNGRADE = 'downgrade',
+}
+
+/** Upgrades start a new 12-month year now; downgrades wait for renewal and charge nothing now. */
+export interface PlanChangePreviewDto {
+  kind: PLAN_CHANGE_KIND;
+  from: { tier: PLAN_TIER; name: string };
+  to: { tier: PLAN_TIER; name: string; priceCode: BILLING_PRICE_CODE; priceVersion: number };
+  effectiveAt: string;
+  renewsAt: string;
+  commitmentEndAt: string | null;
+  /** Pence. Credit for the unused part of the current plan (upgrades only). */
+  creditAmount: number;
+  netAmount: number;
+  taxAmount: number;
+  amountDue: number;
+  /** Send back with the change so Stripe charges exactly what was previewed. Null for downgrades. */
+  prorationDate: number | null;
+  terms: { version: string | null; url: string | null };
+}
+
+export interface PlanChangeResultDto {
+  kind: PLAN_CHANGE_KIND;
+  /** awaiting_payment: the upgrade applies once its invoice is paid. */
+  status: 'applied' | 'awaiting_payment' | 'scheduled';
+  subscription: SubscriptionDto;
+}
+
 export interface FeatureComparisonDto {
   tiers: Array<{ tier: PLAN_TIER; name: string }>;
   features: Array<PricingFeatureDto & { plans: Partial<Record<PLAN_TIER, PlanFeatureCell>> }>;

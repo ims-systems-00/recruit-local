@@ -177,13 +177,37 @@ export class FakeStripe {
   };
 
   subscriptionStore = new Map<string, Obj>();
+  scheduleStore = new Map<string, Obj>();
+  /** Stripe's clock for plan changes. */
+  now = new Date();
+  /** Makes the next plan-change payment fail, leaving a pending update. */
+  declineNextPayment = false;
+  updateParams: Obj[] = [];
+  scheduleUpdateParams: Obj[] = [];
+  previewParams: Obj | null = null;
+  previewInvoice: Obj = { subtotal: 0, total_excluding_tax: 0, total_taxes: [], total: 0, amount_due: 0, lines: { data: [] } };
+
+  private unixNow() {
+    return Math.floor(this.now.getTime() / 1000);
+  }
+
+  private yearAfter(seconds: number) {
+    const date = new Date(seconds * 1000);
+    date.setUTCFullYear(date.getUTCFullYear() + 1);
+    return Math.floor(date.getTime() / 1000);
+  }
 
   subscriptions = {
-    retrieve: async (id: string) => {
+    retrieve: async (id: string, params: Obj = {}) => {
       this.calls.push("subscriptions.retrieve");
       const subscription = this.subscriptionStore.get(id);
       if (!subscription) throw missing(id);
-      return clone(subscription);
+      const copy = clone(subscription);
+      const expandSchedule = params.expand?.includes("schedule") && typeof copy.schedule === "string";
+      if (expandSchedule && this.scheduleStore.has(copy.schedule)) {
+        copy.schedule = clone(this.scheduleStore.get(copy.schedule)!);
+      }
+      return copy;
     },
     create: async (params: Obj) => {
       this.calls.push("subscriptions.create");
@@ -199,23 +223,89 @@ export class FakeStripe {
       if (cancelling && subscription.schedule) {
         throw new Error(`Subscription ${id} is managed by schedule ${subscription.schedule}; release it first.`);
       }
-      const { cancel_at, ...rest } = clone(params);
+      this.updateParams.push(clone(params));
+      const { cancel_at, items, billing_cycle_anchor, ...rest } = clone(params);
+      delete rest.proration_behavior;
+      delete rest.proration_date;
+      delete rest.payment_behavior;
       if (cancel_at !== undefined) {
         subscription.cancel_at = cancel_at === "" ? null : cancel_at;
         subscription.cancel_at_period_end = false;
       }
       if (rest.cancel_at_period_end !== undefined) subscription.cancel_at = null;
+      if (items && this.declineNextPayment) {
+        this.declineNextPayment = false;
+        subscription.pending_update = { subscription_items: items };
+      } else if (items) {
+        subscription.pending_update = null;
+        for (const change of items) {
+          const item = subscription.items.data.find((i: Obj) => i.id === change.id);
+          item.price = { id: change.price };
+          if (billing_cycle_anchor?.type === "now") {
+            item.current_period_start = this.unixNow();
+            item.current_period_end = this.yearAfter(this.unixNow());
+          }
+        }
+      }
       Object.assign(subscription, rest);
       return clone(subscription);
     },
   };
 
   subscriptionSchedules = {
+    create: async ({ from_subscription }: Obj) => {
+      this.calls.push("subscriptionSchedules.create");
+      const subscription = this.subscriptionStore.get(from_subscription);
+      if (!subscription) throw missing(from_subscription);
+      const item = subscription.items.data[0];
+      const schedule = {
+        id: this.nextId("sub_sched"),
+        object: "subscription_schedule",
+        status: "active",
+        subscription: subscription.id,
+        end_behavior: "release",
+        phases: [
+          {
+            start_date: item.current_period_start,
+            end_date: item.current_period_end,
+            items: [{ price: item.price.id }],
+          },
+        ],
+      };
+      this.scheduleStore.set(schedule.id, schedule);
+      subscription.schedule = schedule.id;
+      return clone(schedule);
+    },
+    retrieve: async (id: string) => {
+      this.calls.push("subscriptionSchedules.retrieve");
+      const schedule = this.scheduleStore.get(id);
+      if (!schedule) throw missing(id);
+      return clone(schedule);
+    },
+    update: async (id: string, params: Obj) => {
+      this.calls.push("subscriptionSchedules.update");
+      const schedule = this.scheduleStore.get(id);
+      if (!schedule) throw missing(id);
+      this.scheduleUpdateParams.push(clone(params));
+      if (params.end_behavior) schedule.end_behavior = params.end_behavior;
+      if (params.phases) {
+        let previousEnd = schedule.phases[0].start_date;
+        schedule.phases = params.phases.map((phase: Obj) => {
+          const start = phase.start_date ?? previousEnd;
+          const end = phase.end_date ?? this.yearAfter(start);
+          previousEnd = end;
+          return { start_date: start, end_date: end, items: clone(phase.items) };
+        });
+      }
+      return clone(schedule);
+    },
     release: async (id: string) => {
       this.calls.push("subscriptionSchedules.release");
       for (const subscription of this.subscriptionStore.values()) {
         if (subscription.schedule === id) subscription.schedule = null;
       }
+      const schedule = this.scheduleStore.get(id);
+      if (schedule) schedule.status = "released";
       return { id, object: "subscription_schedule", status: "released" };
     },
   };
@@ -235,6 +325,11 @@ export class FakeStripe {
       this.calls.push("invoices.list");
       const items = [...this.invoiceStore.values()].filter((i) => !params.customer || i.customer === params.customer);
       return list(items.map(clone));
+    },
+    createPreview: async (params: Obj) => {
+      this.calls.push("invoices.createPreview");
+      this.previewParams = clone(params);
+      return clone(this.previewInvoice);
     },
   };
 

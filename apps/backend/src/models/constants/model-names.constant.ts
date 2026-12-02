@@ -54,6 +54,7 @@ export const modelNames = {
   BILLING_ACCOUNT: "billingaccounts",
   BILLING_SUBSCRIPTION: "billingsubscriptions",
   BILLING_CHECKOUT: "billingcheckouts",
+  BILLING_PLAN_CHANGE: "billingplanchanges",
   PAYMENT: "payments",
   STRIPE_EVENT: "stripeevents",
   FEATURE: "features",
