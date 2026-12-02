@@ -66,3 +66,33 @@ export enum FEATURE_STATUS {
   LIVE = 'live',
   COMING_SOON = 'coming_soon',
 }
+
+/**
+ * PAYG = no paid plan. GRACE = payment failed but still inside the grace period.
+ * BLOCKED = grace period over, paid features off until the invoice is paid.
+ */
+export enum ENTITLEMENT_ACCESS {
+  PAYG = 'payg',
+  ACTIVE = 'active',
+  GRACE = 'grace',
+  BLOCKED = 'blocked',
+}
+
+/** null = custom, agreed per contract (Enterprise). */
+export interface PlanLimits {
+  liveJobs: number | null;
+  users: number | null;
+  locations: number | null;
+  aiAssessmentsPerMonth: number | null;
+  featuredCreditsPerMonth: number | null;
+}
+
+export interface Entitlements {
+  /** Tier whose limits apply right now. */
+  tier: PLAN_TIER;
+  /** Tier the tenant pays for, even while blocked. Null on PAYG. */
+  subscribedTier: PLAN_TIER | null;
+  access: ENTITLEMENT_ACCESS;
+  graceEndsAt: string | null;
+  limits: PlanLimits;
+}

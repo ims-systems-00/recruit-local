@@ -1,0 +1,113 @@
+import { Types } from "mongoose";
+import { describe, expect, it } from "vitest";
+import {
+  BILLING_INTERVAL,
+  BILLING_PRICE_CODE,
+  BILLING_PRODUCT_CODE,
+  ENTITLEMENT_ACCESS,
+  PLAN_TIER,
+  SUBSCRIPTION_STATUS,
+} from "@rl/types";
+import { useTestDb } from "../helpers/db";
+import { BillingSubscription } from "../../src/models/billing-subscription.model";
+import { getEntitlements } from "../../src/v1/modules/billing/billing.entitlements";
+import { PLAN_LIMITS } from "../../src/v1/modules/billing/billing.config";
+
+const NOW = new Date("2027-03-01T12:00:00Z");
+const DAY = 24 * 60 * 60 * 1000;
+
+const subscribe = (tenantId: Types.ObjectId, overrides: Record<string, unknown> = {}) =>
+  BillingSubscription.create({
+    tenantId,
+    tier: PLAN_TIER.SILVER,
+    productCode: BILLING_PRODUCT_CODE.SILVER,
+    priceCode: BILLING_PRICE_CODE.SILVER_ANNUAL,
+    priceVersion: 1,
+    interval: BILLING_INTERVAL.YEAR,
+    status: SUBSCRIPTION_STATUS.ACTIVE,
+    stripeSubscriptionId: `sub_${new Types.ObjectId()}`,
+    stripeCustomerId: "cus_1",
+    ...overrides,
+  });
+
+describe("plan limits", () => {
+  it("matches the agreed table", () => {
+    const row = (tier: PLAN_TIER) => Object.values(PLAN_LIMITS[tier]);
+    // live jobs, users, locations, AI assessments/month, featured credits/month
+    expect(row(PLAN_TIER.PAYG)).toEqual([1, 1, 1, 0, 0]);
+    expect(row(PLAN_TIER.BRONZE)).toEqual([3, 2, 1, 100, 0]);
+    expect(row(PLAN_TIER.SILVER)).toEqual([10, 5, 2, 500, 2]);
+    expect(row(PLAN_TIER.GOLD)).toEqual([30, 15, 10, 2000, 5]);
+    expect(row(PLAN_TIER.ENTERPRISE)).toEqual([null, null, null, null, null]);
+  });
+});
+
+describe("getEntitlements", () => {
+  useTestDb();
+
+  it("gives PAYG limits to a tenant with no subscription", async () => {
+    const result = await getEntitlements(new Types.ObjectId(), NOW);
+    expect(result).toEqual({
+      tier: PLAN_TIER.PAYG,
+      subscribedTier: null,
+      access: ENTITLEMENT_ACCESS.PAYG,
+      graceEndsAt: null,
+      limits: PLAN_LIMITS[PLAN_TIER.PAYG],
+    });
+  });
+
+  it("gives the plan's limits to an active subscriber", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId);
+    const result = await getEntitlements(tenantId, NOW);
+    expect(result).toMatchObject({ tier: PLAN_TIER.SILVER, access: ENTITLEMENT_ACCESS.ACTIVE });
+    expect(result.limits).toEqual(PLAN_LIMITS[PLAN_TIER.SILVER]);
+  });
+
+  it("keeps the plan during the grace period", async () => {
+    const tenantId = new Types.ObjectId();
+    const graceEndsAt = new Date(NOW.getTime() + 3 * DAY);
+    await subscribe(tenantId, { status: SUBSCRIPTION_STATUS.PAST_DUE, graceEndsAt });
+    const result = await getEntitlements(tenantId, NOW);
+    expect(result).toMatchObject({
+      tier: PLAN_TIER.SILVER,
+      access: ENTITLEMENT_ACCESS.GRACE,
+      graceEndsAt: graceEndsAt.toISOString(),
+    });
+  });
+
+  it("drops to PAYG limits once the grace period is over", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, { status: SUBSCRIPTION_STATUS.PAST_DUE, graceEndsAt: new Date(NOW.getTime() - DAY) });
+    const result = await getEntitlements(tenantId, NOW);
+    expect(result).toMatchObject({
+      tier: PLAN_TIER.PAYG,
+      subscribedTier: PLAN_TIER.SILVER,
+      access: ENTITLEMENT_ACCESS.BLOCKED,
+    });
+    expect(result.limits).toEqual(PLAN_LIMITS[PLAN_TIER.PAYG]);
+  });
+
+  it.each([SUBSCRIPTION_STATUS.INCOMPLETE, SUBSCRIPTION_STATUS.CANCELED, SUBSCRIPTION_STATUS.EXPIRED])(
+    "gives nothing for a %s subscription",
+    async (status) => {
+      const tenantId = new Types.ObjectId();
+      await subscribe(tenantId, { status });
+      const result = await getEntitlements(tenantId, NOW);
+      expect(result).toMatchObject({ tier: PLAN_TIER.PAYG, subscribedTier: null, access: ENTITLEMENT_ACCESS.PAYG });
+    }
+  );
+
+  it("ignores other tenants' subscriptions", async () => {
+    await subscribe(new Types.ObjectId(), { tier: PLAN_TIER.GOLD });
+    const result = await getEntitlements(new Types.ObjectId(), NOW);
+    expect(result.tier).toBe(PLAN_TIER.PAYG);
+  });
+
+  it("accepts the tenant id as a string", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, { tier: PLAN_TIER.GOLD });
+    const result = await getEntitlements(tenantId.toString(), NOW);
+    expect(result.tier).toBe(PLAN_TIER.GOLD);
+  });
+});

@@ -1,0 +1,69 @@
+import { PLAN_TIER, PlanLimits } from "@rl/types";
+
+export const BILLING_CURRENCY = "gbp";
+
+/** Display names only. Internal keys never change, so renaming a tier is a one-line edit here. */
+export const TIER_DISPLAY_NAMES: Record<PLAN_TIER, string> = {
+  [PLAN_TIER.PAYG]: "Pay as you go",
+  [PLAN_TIER.BRONZE]: "Bronze",
+  [PLAN_TIER.SILVER]: "Silver",
+  [PLAN_TIER.GOLD]: "Gold",
+  [PLAN_TIER.ENTERPRISE]: "Enterprise",
+};
+
+/** Higher rank = higher plan. Used to tell upgrades from downgrades. */
+export const TIER_RANK: Record<PLAN_TIER, number> = {
+  [PLAN_TIER.PAYG]: 0,
+  [PLAN_TIER.BRONZE]: 1,
+  [PLAN_TIER.SILVER]: 2,
+  [PLAN_TIER.GOLD]: 3,
+  [PLAN_TIER.ENTERPRISE]: 4,
+};
+
+export const PLAN_LIMITS: Record<PLAN_TIER, PlanLimits> = {
+  [PLAN_TIER.PAYG]: { liveJobs: 1, users: 1, locations: 1, aiAssessmentsPerMonth: 0, featuredCreditsPerMonth: 0 },
+  [PLAN_TIER.BRONZE]: { liveJobs: 3, users: 2, locations: 1, aiAssessmentsPerMonth: 100, featuredCreditsPerMonth: 0 },
+  [PLAN_TIER.SILVER]: { liveJobs: 10, users: 5, locations: 2, aiAssessmentsPerMonth: 500, featuredCreditsPerMonth: 2 },
+  [PLAN_TIER.GOLD]: { liveJobs: 30, users: 15, locations: 10, aiAssessmentsPerMonth: 2000, featuredCreditsPerMonth: 5 },
+  [PLAN_TIER.ENTERPRISE]: {
+    liveJobs: null,
+    users: null,
+    locations: null,
+    aiAssessmentsPerMonth: null,
+    featuredCreditsPerMonth: null,
+  },
+};
+
+export enum TAX_MODE {
+  /** Use Stripe Tax when it's active on the account, otherwise a Tax Rate. */
+  AUTO = "auto",
+  STRIPE_TAX = "stripe_tax",
+  TAX_RATE = "tax_rate",
+}
+
+export interface TaxRateConfig {
+  displayName: string;
+  percentage: number;
+  jurisdiction: string;
+}
+
+/** Prices are always exclusive of tax. Add a country here to sell there. */
+export const TAX_RATES: Record<string, TaxRateConfig> = {
+  GB: { displayName: "VAT", percentage: 20, jurisdiction: "United Kingdom" },
+};
+
+export const getTaxMode = (): TAX_MODE => {
+  const value = process.env.STRIPE_TAX_MODE || TAX_MODE.AUTO;
+  if (!Object.values(TAX_MODE).includes(value as TAX_MODE)) {
+    throw new Error(`STRIPE_TAX_MODE must be one of ${Object.values(TAX_MODE).join(", ")}; got "${value}".`);
+  }
+  return value as TAX_MODE;
+};
+
+export const getTaxCountry = (): string => (process.env.BILLING_TAX_COUNTRY || "GB").toUpperCase();
+
+export const getTaxRate = (country = getTaxCountry()): TaxRateConfig => {
+  const rate = TAX_RATES[country];
+  if (!rate) throw new Error(`No tax rate configured for country "${country}".`);
+  return rate;
+};
