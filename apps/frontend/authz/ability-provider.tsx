@@ -8,6 +8,7 @@ import {
 import { useCallback } from 'react';
 import { AbilityContext, ability } from './ability-context';
 import {
+  BillingAbilityBuilder,
   JobAbilityBuilder,
   TenantAbilityBuilder,
   UserAbilityBuilder,
@@ -27,11 +28,16 @@ export const AbilityProvider = ({
     const tenantAbility = new TenantAbilityBuilder({ user: session?.user });
     const userAbility = new UserAbilityBuilder({ user: session?.user });
     const jobAbility = new JobAbilityBuilder({ user: session?.user });
+    const billingAbility = new BillingAbilityBuilder({
+      user: session.user,
+      tenantId: session.user.tenantId,
+    });
 
     const appRules = [
       ...tenantAbility.getAbility().rules,
       ...userAbility.getAbility().rules,
       ...jobAbility.getAbility().rules,
+      ...billingAbility.getAbility().rules,
     ];
     const appAbilities = new PureAbility(appRules as any, {
       conditionsMatcher: buildMongoQueryMatcher(),

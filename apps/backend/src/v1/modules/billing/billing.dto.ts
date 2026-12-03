@@ -1,11 +1,12 @@
 import Stripe from "stripe";
-import { InvoiceDto, SubscriptionDto } from "@rl/types";
+import { InvoiceDetailDto, InvoiceDto, InvoiceLineDto, SubscriptionDto } from "@rl/types";
 import { IBillingSubscriptionInput } from "../../../models/billing-subscription.model";
-import { TIER_DISPLAY_NAMES } from "./billing.config";
+import { getInvoiceIssuer, TIER_DISPLAY_NAMES } from "./billing.config";
 
 type SubscriptionLike = IBillingSubscriptionInput & { _id: unknown };
 
 const iso = (date?: Date | null) => (date ? date.toISOString() : null);
+const fromUnix = (seconds?: number | null) => (seconds ? new Date(seconds * 1000).toISOString() : null);
 
 export const invoiceTaxAmount = (invoice: Pick<Stripe.Invoice, "total_taxes">) =>
   (invoice.total_taxes ?? []).reduce((sum, tax) => sum + tax.amount, 0);
@@ -49,3 +50,50 @@ export const toInvoiceDto = (invoice: Stripe.Invoice): InvoiceDto => ({
   hostedInvoiceUrl: invoice.hosted_invoice_url ?? null,
   pdfUrl: invoice.invoice_pdf ?? null,
 });
+
+type PaymentSummary = Pick<InvoiceDetailDto, "paymentMethod" | "paymentReference">;
+
+const addressLines = (address: Stripe.Address | null) =>
+  address
+    ? [address.line1, address.line2, address.city, address.state, address.postal_code, address.country].filter(
+        (line): line is string => Boolean(line)
+      )
+    : [];
+
+const toInvoiceLineDto = (line: Stripe.InvoiceLineItem): InvoiceLineDto => {
+  const unitAmount = line.pricing?.unit_amount_decimal;
+  return {
+    id: line.id,
+    description: line.description,
+    periodStart: fromUnix(line.period?.start),
+    periodEnd: fromUnix(line.period?.end),
+    quantity: line.quantity ?? 1,
+    unitAmount: unitAmount == null ? null : Math.round(Number(unitAmount.toString())),
+    netAmount: line.amount,
+    taxAmount: (line.taxes ?? []).reduce((sum, tax) => sum + tax.amount, 0),
+  };
+};
+
+export const toPaymentMethod = (charge: Stripe.Charge): InvoiceDetailDto["paymentMethod"] => {
+  const details = charge.payment_method_details;
+  if (!details) return null;
+  if (details.card) return { type: details.type, brand: details.card.brand, last4: details.card.last4 };
+  if (details.bacs_debit) return { type: details.type, brand: null, last4: details.bacs_debit.last4 };
+  return { type: details.type, brand: null, last4: null };
+};
+
+export const toInvoiceDetailDto = (invoice: Stripe.Invoice, payment: PaymentSummary): InvoiceDetailDto => {
+  const issuer = getInvoiceIssuer();
+  return {
+    ...toInvoiceDto(invoice),
+    paidAt: fromUnix(invoice.status_transitions?.paid_at),
+    billedTo: {
+      name: invoice.customer_name,
+      email: invoice.customer_email,
+      address: addressLines(invoice.customer_address),
+    },
+    issuer: { name: issuer.name ?? invoice.account_name, email: issuer.email, address: issuer.address },
+    ...payment,
+    lines: invoice.lines.data.map(toInvoiceLineDto),
+  };
+};

@@ -11,7 +11,7 @@ export const BILLING_CURRENCY = "gbp";
 
 /** Display names only. Internal keys never change, so renaming a tier is a one-line edit here. */
 export const TIER_DISPLAY_NAMES: Record<PLAN_TIER, string> = {
-  [PLAN_TIER.PAYG]: "Pay as you go",
+  [PLAN_TIER.PAYG]: "Single",
   [PLAN_TIER.BRONZE]: "Bronze",
   [PLAN_TIER.SILVER]: "Silver",
   [PLAN_TIER.GOLD]: "Gold",
@@ -43,6 +43,7 @@ export const PLAN_LIMITS: Record<PLAN_TIER, PlanLimits> = {
 
 export interface PricingPlanConfig {
   tier: PLAN_TIER;
+  description: string;
   priceCode: BILLING_PRICE_CODE | null;
   mostPopular: boolean;
   contactSales: boolean;
@@ -50,11 +51,33 @@ export interface PricingPlanConfig {
 
 /** Pricing cards, in display order. */
 export const PRICING_PLANS: PricingPlanConfig[] = [
-  { tier: PLAN_TIER.BRONZE, priceCode: BILLING_PRICE_CODE.BRONZE_ANNUAL, mostPopular: false, contactSales: false },
-  { tier: PLAN_TIER.SILVER, priceCode: BILLING_PRICE_CODE.SILVER_ANNUAL, mostPopular: true, contactSales: false },
-  { tier: PLAN_TIER.GOLD, priceCode: BILLING_PRICE_CODE.GOLD_ANNUAL, mostPopular: false, contactSales: false },
-  { tier: PLAN_TIER.ENTERPRISE, priceCode: null, mostPopular: false, contactSales: true },
+  {
+    tier: PLAN_TIER.BRONZE,
+    description: "For small hiring teams.",
+    priceCode: BILLING_PRICE_CODE.BRONZE_ANNUAL,
+    mostPopular: false,
+    contactSales: false,
+  },
+  {
+    tier: PLAN_TIER.SILVER,
+    description: "For growing businesses.",
+    priceCode: BILLING_PRICE_CODE.SILVER_ANNUAL,
+    mostPopular: true,
+    contactSales: false,
+  },
+  {
+    tier: PLAN_TIER.GOLD,
+    description: "For large-scale recruitment.",
+    priceCode: BILLING_PRICE_CODE.GOLD_ANNUAL,
+    mostPopular: false,
+    contactSales: true,
+  },
 ];
+
+export const SINGLE_ADVERT_DESCRIPTION = "For one-time hiring. No subscription, pay per advert.";
+
+/** Feature table columns, in order. Single is the pay-per-advert tier. */
+export const COMPARISON_TIERS = [PLAN_TIER.PAYG, PLAN_TIER.BRONZE, PLAN_TIER.SILVER, PLAN_TIER.GOLD];
 
 /** The five numbers on each pricing card, in order. */
 export const KEY_FEATURE_KEYS = ["live_jobs", "team_users", "ai_assessments", "careers_page", "hr_advice"];
@@ -105,7 +128,17 @@ export interface CheckoutConfig {
 
 const getClientUrl = () => (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/$/, "");
 
-export const getBillingPageUrl = () => `${getClientUrl()}/recruiter/billing`;
+export const getBillingPageUrl = () => `${getClientUrl()}/recruiter/upgrade-plan`;
+
+// address is comma separated, name falls back to the Stripe account
+export const getInvoiceIssuer = () => ({
+  name: process.env.BILLING_ISSUER_NAME || null,
+  email: process.env.BILLING_ISSUER_EMAIL || null,
+  address: (process.env.BILLING_ISSUER_ADDRESS || "")
+    .split(",")
+    .map((line) => line.trim())
+    .filter(Boolean),
+});
 
 /** Where the Stripe billing portal sends the employer back to. */
 export const getPortalReturnUrl = () => process.env.BILLING_PORTAL_RETURN_URL || getBillingPageUrl();
@@ -134,12 +167,12 @@ export const getLiveAdvertsAfterGrace = (): LIVE_ADVERTS_AFTER_GRACE => {
 };
 
 export const getCheckoutConfig = (): CheckoutConfig => {
-  const clientUrl = getClientUrl();
+  const billingPageUrl = getBillingPageUrl();
   return {
     termsVersion: process.env.BILLING_TERMS_VERSION || null,
     termsUrl: process.env.BILLING_TERMS_URL || null,
-    successUrl: process.env.BILLING_SUCCESS_URL || `${clientUrl}/recruiter/billing?checkout=success`,
-    cancelUrl: process.env.BILLING_CANCEL_URL || `${clientUrl}/recruiter/billing?checkout=cancelled`,
+    successUrl: process.env.BILLING_SUCCESS_URL || `${billingPageUrl}?checkout=success`,
+    cancelUrl: process.env.BILLING_CANCEL_URL || `${billingPageUrl}?checkout=cancelled`,
     bacsEnabled: flag("STRIPE_ENABLE_BACS"),
     invoicePaymentsEnabled: flag("BILLING_INVOICE_PAYMENTS_ENABLED"),
     invoiceDaysUntilDue: Number(process.env.BILLING_INVOICE_DAYS_UNTIL_DUE || 30),

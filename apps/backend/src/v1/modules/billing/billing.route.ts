@@ -2,10 +2,12 @@ import express from "express";
 import { handleController } from "../../../common/helper";
 import { parseBody, validate } from "../../../common/middlewares";
 import {
+  cancelSubscriptionBodySchema,
   checkoutBodySchema,
   checkoutQuoteBodySchema,
   checkoutSessionParamsSchema,
   featureKeyParamsSchema,
+  invoiceParamsSchema,
   planChangeBodySchema,
   planChangePreviewBodySchema,
   updateFeatureBodySchema,
@@ -19,6 +21,7 @@ import {
   checkout,
   checkoutQuote,
   checkoutStatus,
+  invoice,
   invoices,
   keepSubscription,
   planChangePreview,
@@ -34,7 +37,7 @@ router.post("/checkout", parseBody(checkoutBodySchema), handleController(checkou
 router.get("/checkout/:sessionId", validateParams(checkoutSessionParamsSchema), handleController(checkoutStatus));
 
 router.get("/subscription", handleController(billingOverview));
-router.post("/subscription/cancel", handleController(cancelSubscription));
+router.post("/subscription/cancel", parseBody(cancelSubscriptionBodySchema), handleController(cancelSubscription));
 router.post("/subscription/keep", handleController(keepSubscription));
 router.post(
   "/subscription/change/preview",
@@ -44,6 +47,7 @@ router.post(
 router.post("/subscription/change", parseBody(planChangeBodySchema), handleController(changePlan));
 router.delete("/subscription/pending-change", handleController(cancelPendingChange));
 router.get("/invoices", handleController(invoices));
+router.get("/invoices/:invoiceId", validateParams(invoiceParamsSchema), handleController(invoice));
 router.post("/portal", handleController(billingPortal));
 
 router.patch(

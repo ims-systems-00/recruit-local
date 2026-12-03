@@ -1,16 +1,23 @@
 import {
   BILLING_PRICE_CODE,
-  BILLING_PRODUCT_CODE,
   CATALOGUE_PRICE_STATUS,
   FEATURE_STATUS,
   FeatureComparisonDto,
+  PLAN_TIER,
   PricingAmountDto,
   PricingPlanDto,
   PricingResponseDto,
 } from "@rl/types";
 import { CataloguePrice, ICataloguePriceDoc } from "../../../models/catalogue-price.model";
-import { BILLING_CURRENCY, getTaxRate, KEY_FEATURE_KEYS, PRICING_PLANS, TIER_DISPLAY_NAMES } from "./billing.config";
-import { CATALOGUE_PRODUCTS } from "./billing.catalogue.data";
+import {
+  BILLING_CURRENCY,
+  COMPARISON_TIERS,
+  getTaxRate,
+  KEY_FEATURE_KEYS,
+  PRICING_PLANS,
+  SINGLE_ADVERT_DESCRIPTION,
+  TIER_DISPLAY_NAMES,
+} from "./billing.config";
 import { calculateTax } from "./billing.tax";
 import { listFeatures, planCell, toFeatureDto } from "./feature.service";
 
@@ -53,6 +60,7 @@ export const getPricing = async (): Promise<PricingResponseDto> => {
     return {
       tier: plan.tier,
       name: TIER_DISPLAY_NAMES[plan.tier],
+      description: plan.description,
       priceCode: plan.priceCode,
       interval: price?.interval ?? null,
       price: price ? toAmount(price.unitAmount) : null,
@@ -60,13 +68,12 @@ export const getPricing = async (): Promise<PricingResponseDto> => {
       minimumTermMonths: price?.minimumTermMonths ?? null,
       mostPopular: plan.mostPopular,
       contactSales: plan.contactSales,
-      purchasable: !plan.contactSales && isSellable(price),
+      purchasable: isSellable(price),
       keyFeatures: keyFeatures.map((feature) => ({ ...toFeatureDto(feature!), ...planCell(feature!, plan.tier) })),
     };
   });
 
   const advert = prices.get(BILLING_PRICE_CODE.ADVERT);
-  const advertProduct = CATALOGUE_PRODUCTS.find((p) => p.code === BILLING_PRODUCT_CODE.ADVERT);
 
   return {
     currency: BILLING_CURRENCY,
@@ -74,7 +81,8 @@ export const getPricing = async (): Promise<PricingResponseDto> => {
     singleAdvert: advert
       ? {
           priceCode: BILLING_PRICE_CODE.ADVERT,
-          name: advertProduct?.name ?? "Single job advert",
+          name: TIER_DISPLAY_NAMES[PLAN_TIER.PAYG],
+          description: SINGLE_ADVERT_DESCRIPTION,
           price: toAmount(advert.unitAmount),
           status: isSellable(advert) ? FEATURE_STATUS.LIVE : FEATURE_STATUS.COMING_SOON,
           purchasable: isSellable(advert),
@@ -86,7 +94,7 @@ export const getPricing = async (): Promise<PricingResponseDto> => {
 
 export const getFeatureComparison = async (): Promise<FeatureComparisonDto> => {
   const features = await listFeatures();
-  const tiers = PRICING_PLANS.map(({ tier }) => ({ tier, name: TIER_DISPLAY_NAMES[tier] }));
+  const tiers = COMPARISON_TIERS.map((tier) => ({ tier, name: TIER_DISPLAY_NAMES[tier] }));
 
   return {
     tiers,

@@ -140,7 +140,6 @@ describe("plan changes", () => {
           items: [{ id: "si_1", price: await priceId(BILLING_PRICE_CODE.GOLD_ANNUAL) }],
           billing_cycle_anchor: { type: "now" },
           proration_behavior: "always_invoice",
-          proration_date: unix(MID_YEAR),
         },
       });
     });
@@ -153,9 +152,9 @@ describe("plan changes", () => {
       expect(fake.updateParams.at(-1)).toMatchObject({
         billing_cycle_anchor: { type: "now" },
         proration_behavior: "always_invoice",
-        proration_date: unix(MID_YEAR),
         payment_behavior: "pending_if_incomplete",
       });
+      expect(fake.updateParams.at(-1)).not.toHaveProperty("proration_date");
       expect(result).toMatchObject({ kind: PLAN_CHANGE_KIND.UPGRADE, status: "applied" });
       expect(result.subscription).toMatchObject({
         tier: PLAN_TIER.GOLD,

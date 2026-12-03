@@ -98,6 +98,17 @@ export const invoices = async ({ req }: ControllerParams) => {
   });
 };
 
+export const invoice = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session, AbilityAction.Read);
+
+  return new ApiResponse({
+    message: "Invoice retrieved.",
+    statusCode: StatusCodes.OK,
+    data: await subscriptionService.getInvoice(tenantId, req.params.invoiceId),
+    fieldName: "invoice",
+  });
+};
+
 export const billingPortal = async ({ req }: ControllerParams) => {
   const tenantId = requireBillingTenant(req.session);
 
@@ -115,7 +126,7 @@ export const cancelSubscription = async ({ req }: ControllerParams) => {
   return new ApiResponse({
     message: "Plan set to cancel.",
     statusCode: StatusCodes.OK,
-    data: await subscriptionService.cancelSubscription(tenantId),
+    data: await subscriptionService.cancelSubscription(tenantId, req.body?.reason || null),
     fieldName: "cancellation",
   });
 };

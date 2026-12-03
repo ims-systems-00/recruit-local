@@ -3,10 +3,12 @@ import { FEATURE_STATUS, PLAN_TIER, PlanLimits } from "@rl/types";
 import { modelNames } from "./constants";
 import { IBaseDoc } from "./interfaces/base.interface";
 
-/** A plan that includes the feature, with an optional display value such as "30 min/month". */
+/** A plan the feature shows a cell for, with an optional display value such as "30 min". */
 export interface IFeaturePlan {
   tier: PLAN_TIER;
   value?: string | null;
+  /** False for a cell like "Paid": shown, but not part of the plan. */
+  included?: boolean;
 }
 
 export interface IFeatureInput {
@@ -37,6 +39,7 @@ const featurePlanSchema = new Schema<IFeaturePlan>(
   {
     tier: { type: String, enum: Object.values(PLAN_TIER), required: true },
     value: { type: String, default: null },
+    included: { type: Boolean, default: true },
   },
   { _id: false }
 );

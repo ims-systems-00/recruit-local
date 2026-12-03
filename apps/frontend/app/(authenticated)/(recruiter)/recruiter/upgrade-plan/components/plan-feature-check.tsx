@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { CheckCheck } from 'lucide-react';
-import { FeatureCellValue } from '../types';
+import type { PlanFeatureCell } from '@rl/types';
 
 export function PlanFeatureCheck() {
   return (
@@ -12,18 +12,20 @@ export function PlanFeatureCheck() {
   );
 }
 
-export function FeatureCellRenderer({ value }: { value: FeatureCellValue }) {
-  if (value === true) {
-    return <PlanFeatureCheck />;
-  }
-  if (value === false) {
+export function FeatureCellRenderer({ cell }: { cell?: PlanFeatureCell }) {
+  if (cell?.value) {
     return (
-      <span className="inline-flex size-6 items-center justify-center text-others-gray-default">
-        -
+      <span className="text-label-sm text-text-gray-secondary">
+        {cell.value}
       </span>
     );
   }
+  if (cell?.included) {
+    return <PlanFeatureCheck />;
+  }
   return (
-    <span className="text-label-sm text-text-gray-secondary">{value}</span>
+    <span className="inline-flex size-6 items-center justify-center text-others-gray-default">
+      -
+    </span>
   );
 }

@@ -99,9 +99,9 @@ export interface Entitlements {
   features: string[];
 }
 
+/** included + null = tick, not included + null = dash, otherwise show value (e.g. "10", "Paid"). */
 export interface PlanFeatureCell {
   included: boolean;
-  /** Display value such as "10" or "30 min/month". Null for a plain yes. */
   value: string | null;
 }
 
@@ -124,6 +124,8 @@ export interface PricingAmountDto {
 export interface PricingPlanDto {
   tier: PLAN_TIER;
   name: string;
+  /** Short line under the name, such as "For small hiring teams.". */
+  description: string | null;
   priceCode: BILLING_PRICE_CODE | null;
   interval: BILLING_INTERVAL | null;
   /** Pence, exclusive and inclusive of tax. Null for contact-sales plans. */
@@ -131,6 +133,7 @@ export interface PricingPlanDto {
   monthlyEquivalentNet: number | null;
   minimumTermMonths: number | null;
   mostPopular: boolean;
+  /** Offer a "Contact sales" link. Independent of purchasable: Gold has both. */
   contactSales: boolean;
   purchasable: boolean;
   keyFeatures: Array<PricingFeatureDto & PlanFeatureCell>;
@@ -139,6 +142,7 @@ export interface PricingPlanDto {
 export interface PricingSingleAdvertDto {
   priceCode: BILLING_PRICE_CODE;
   name: string;
+  description: string | null;
   price: PricingAmountDto;
   status: FEATURE_STATUS;
   purchasable: boolean;
@@ -230,6 +234,37 @@ export interface InvoiceDto {
   pdfUrl: string | null;
 }
 
+/** Amounts in pence, excluding tax. */
+export interface InvoiceLineDto {
+  id: string;
+  description: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  quantity: number;
+  unitAmount: number | null;
+  netAmount: number;
+  taxAmount: number;
+}
+
+export interface InvoicePartyDto {
+  name: string | null;
+  email: string | null;
+  /** Postal address, one line per entry. */
+  address: string[];
+}
+
+/** One invoice with everything the invoice view shows. */
+export interface InvoiceDetailDto extends InvoiceDto {
+  paidAt: string | null;
+  billedTo: InvoicePartyDto;
+  issuer: InvoicePartyDto;
+  /** Null until the invoice is paid. last4 is null for methods without one. */
+  paymentMethod: { type: string; brand: string | null; last4: string | null } | null;
+  /** Stripe payment id, shown as the transaction reference. */
+  paymentReference: string | null;
+  lines: InvoiceLineDto[];
+}
+
 export interface PortalSessionDto {
   url: string;
 }
@@ -258,7 +293,7 @@ export interface PlanChangePreviewDto {
   netAmount: number;
   taxAmount: number;
   amountDue: number;
-  /** Send back with the change so Stripe charges exactly what was previewed. Null for downgrades. */
+  /** Send back with the change so a stale preview is refused. Null for downgrades. */
   prorationDate: number | null;
   terms: { version: string | null; url: string | null };
 }

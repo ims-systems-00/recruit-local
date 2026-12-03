@@ -39,13 +39,12 @@ describe("pricing", () => {
   });
 
   describe("getPricing", () => {
-    it("lists Bronze, Silver, Gold and Enterprise with Silver most popular", async () => {
+    it("lists Bronze, Silver and Gold with Silver most popular", async () => {
       const { plans } = await getPricing();
-      expect(plans.map((p) => [p.tier, p.name, p.mostPopular])).toEqual([
-        [PLAN_TIER.BRONZE, "Bronze", false],
-        [PLAN_TIER.SILVER, "Silver", true],
-        [PLAN_TIER.GOLD, "Gold", false],
-        [PLAN_TIER.ENTERPRISE, "Enterprise", false],
+      expect(plans.map((p) => [p.tier, p.name, p.description, p.mostPopular])).toEqual([
+        [PLAN_TIER.BRONZE, "Bronze", "For small hiring teams.", false],
+        [PLAN_TIER.SILVER, "Silver", "For growing businesses.", true],
+        [PLAN_TIER.GOLD, "Gold", "For large-scale recruitment.", false],
       ]);
     });
 
@@ -61,18 +60,16 @@ describe("pricing", () => {
         interval: BILLING_INTERVAL.YEAR,
         minimumTermMonths: 12,
         purchasable: true,
-        contactSales: false,
       });
     });
 
-    it("sends Enterprise to sales with no price or checkout", async () => {
+    it("offers contact sales on Gold only, and Gold stays buyable", async () => {
       const { plans } = await getPricing();
-      expect(plan(plans, PLAN_TIER.ENTERPRISE)).toMatchObject({
-        contactSales: true,
-        price: null,
-        priceCode: null,
-        purchasable: false,
-      });
+      expect(plans.map((p) => [p.tier, p.contactSales, p.purchasable])).toEqual([
+        [PLAN_TIER.BRONZE, false, true],
+        [PLAN_TIER.SILVER, false, true],
+        [PLAN_TIER.GOLD, true, true],
+      ]);
     });
 
     it("stops plans being bought before they're synced to Stripe", async () => {
@@ -88,7 +85,7 @@ describe("pricing", () => {
         ["team_users", true, "5"],
         ["ai_assessments", true, "500"],
         ["careers_page", true, null],
-        ["hr_advice", true, "30 min/month"],
+        ["hr_advice", true, "30 min"],
       ]);
     });
 
@@ -100,6 +97,8 @@ describe("pricing", () => {
     it("shows the single advert as coming soon and not buyable", async () => {
       const { singleAdvert } = await getPricing();
       expect(singleAdvert).toMatchObject({
+        name: "Single",
+        description: "For one-time hiring. No subscription, pay per advert.",
         status: FEATURE_STATUS.COMING_SOON,
         purchasable: false,
         price: { netAmount: 4900, taxAmount: 980, grossAmount: 5880 },
@@ -130,20 +129,32 @@ describe("pricing", () => {
   });
 
   describe("getFeatureComparison", () => {
-    it("lists every feature in order with a cell per plan", async () => {
+    it("lists every feature in order with Single, Bronze, Silver and Gold columns", async () => {
       const { tiers, features } = await getFeatureComparison();
-      expect(tiers.map((t) => t.tier)).toEqual([
-        PLAN_TIER.BRONZE,
-        PLAN_TIER.SILVER,
-        PLAN_TIER.GOLD,
-        PLAN_TIER.ENTERPRISE,
+      expect(tiers).toEqual([
+        { tier: PLAN_TIER.PAYG, name: "Single" },
+        { tier: PLAN_TIER.BRONZE, name: "Bronze" },
+        { tier: PLAN_TIER.SILVER, name: "Silver" },
+        { tier: PLAN_TIER.GOLD, name: "Gold" },
       ]);
       expect(features.map((f) => f.key)).toEqual(FEATURE_SEED.map((f) => f.key));
+      expect(features).toHaveLength(17);
+    });
 
-      const byKey = Object.fromEntries(features.map((f) => [f.key, f.plans]));
-      expect(byKey.ai_assessments[PLAN_TIER.GOLD]).toEqual({ included: true, value: "2,000" });
-      expect(byKey.featured_credits[PLAN_TIER.BRONZE]).toEqual({ included: false, value: null });
-      expect(byKey.team_users[PLAN_TIER.ENTERPRISE]).toEqual({ included: true, value: "Custom" });
+    it.each([
+      ["live_jobs", PLAN_TIER.PAYG, { included: true, value: "1/30 days" }],
+      ["live_jobs", PLAN_TIER.GOLD, { included: true, value: "30" }],
+      ["ai_assessments", PLAN_TIER.GOLD, { included: true, value: "2000" }],
+      ["ai_assessments", PLAN_TIER.PAYG, { included: false, value: "0" }],
+      ["core_hiring", PLAN_TIER.PAYG, { included: true, value: null }],
+      ["culture_matching", PLAN_TIER.PAYG, { included: false, value: null }],
+      ["ai_screening", PLAN_TIER.BRONZE, { included: true, value: "Basic" }],
+      ["hr_advice", PLAN_TIER.BRONZE, { included: false, value: "Paid" }],
+      ["hr_library", PLAN_TIER.SILVER, { included: true, value: null }],
+      ["annual_hr_review", PLAN_TIER.GOLD, { included: true, value: "Included" }],
+    ])("shows %s on %s as in the pricing table", async (key, tier, cell) => {
+      const { features } = await getFeatureComparison();
+      expect(features.find((f) => f.key === key)?.plans[tier]).toEqual(cell);
     });
   });
 
@@ -181,6 +192,18 @@ describe("pricing", () => {
 
       expect(await Feature.countDocuments()).toBe(FEATURE_SEED.length);
       expect((await Feature.findOne({ key: "careers_page" }).lean())?.status).toBe(FEATURE_STATUS.LIVE);
+    });
+
+    it("rewrites old definitions and removes retired features", async () => {
+      await Feature.updateOne({ key: "live_jobs" }, { $set: { label: "Live jobs", plans: [] } });
+      await Feature.create({ key: "ai_assistant", label: "AI hiring assistant", status: FEATURE_STATUS.LIVE, plans: [] });
+
+      await featureSeeder();
+
+      const liveJobs = await Feature.findOne({ key: "live_jobs" }).lean();
+      expect(liveJobs).toMatchObject({ label: "Live vacancies", plans: [{ tier: PLAN_TIER.PAYG, value: "1/30 days" }] });
+      expect(await Feature.exists({ key: "ai_assistant" })).toBeNull();
+      expect(await Feature.countDocuments()).toBe(FEATURE_SEED.length);
     });
   });
 });

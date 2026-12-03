@@ -153,7 +153,7 @@ describe("checkout", () => {
       });
       expect(stripeSession.automatic_tax).toBeUndefined();
       expect(stripeSession.success_url).toBe(
-        "http://localhost:3000/recruiter/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}"
+        "http://localhost:3000/recruiter/upgrade-plan?checkout=success&session_id={CHECKOUT_SESSION_ID}"
       );
 
       const record = (await BillingCheckout.findOne({ stripeSessionId: stripeSession.id }).lean())!;

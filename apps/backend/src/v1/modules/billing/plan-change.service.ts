@@ -22,7 +22,7 @@ export interface PlanChangeInput {
   priceCode: BILLING_PRICE_CODE;
   acceptTerms: boolean;
   termsVersion: string;
-  /** From the preview, so the charge matches what the employer saw. */
+  /** When the preview was made, so a stale one is refused. */
   prorationDate?: number | null;
 }
 
@@ -50,11 +50,10 @@ const downgradeDate = ({ currentPeriodEnd, commitmentEndAt }: IBillingSubscripti
   commitmentEndAt && currentPeriodEnd && commitmentEndAt > currentPeriodEnd ? commitmentEndAt : currentPeriodEnd!;
 
 // a new 12-month year from today; the unused part of the old plan is credited
-const upgradeDetails = (itemId: string, priceId: string, prorationDate: number) => ({
+const upgradeDetails = (itemId: string, priceId: string) => ({
   items: [{ id: itemId, price: priceId }],
   billing_cycle_anchor: { type: "now" as const },
   proration_behavior: "always_invoice" as const,
-  proration_date: prorationDate,
 });
 
 const resolveChange = async (tenantId: string, priceCode: BILLING_PRICE_CODE) => {
@@ -112,7 +111,7 @@ export const previewPlanChange = async (
   const preview = await stripe.invoices.createPreview({
     customer: current.stripeCustomerId,
     subscription: current.stripeSubscriptionId,
-    subscription_details: upgradeDetails(subscription.items.data[0].id, target.stripePriceId, prorationDate),
+    subscription_details: upgradeDetails(subscription.items.data[0].id, target.stripePriceId),
   });
   const credit = preview.lines.data.filter((line) => line.amount < 0).reduce((sum, line) => sum + line.amount, 0);
 
@@ -186,7 +185,7 @@ export const changePlan = async (
     if (scheduleId) await stripe.subscriptionSchedules.release(scheduleId);
 
     const updated = await stripe.subscriptions.update(current.stripeSubscriptionId, {
-      ...upgradeDetails(subscription.items.data[0].id, target.stripePriceId, prorationDate),
+      ...upgradeDetails(subscription.items.data[0].id, target.stripePriceId),
       payment_behavior: "pending_if_incomplete",
     });
     await syncSubscriptionNow(updated);

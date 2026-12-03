@@ -21,6 +21,10 @@ export const checkoutBodySchema = Joi.object({
 
 export const planChangePreviewBodySchema = Joi.object({ priceCode });
 
+export const cancelSubscriptionBodySchema = Joi.object({
+  reason: Joi.string().trim().max(500).allow("").label("Reason"),
+});
+
 export const planChangeBodySchema = Joi.object({
   priceCode,
   acceptTerms: Joi.boolean()
@@ -38,6 +42,14 @@ export const checkoutSessionParamsSchema = Joi.object({
     .max(255)
     .required()
     .label("Session id"),
+});
+
+export const invoiceParamsSchema = Joi.object({
+  invoiceId: Joi.string()
+    .pattern(/^in_[A-Za-z0-9]+$/)
+    .max(255)
+    .required()
+    .label("Invoice id"),
 });
 
 export const featureKeyParamsSchema = Joi.object({

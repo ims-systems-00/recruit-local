@@ -8,14 +8,16 @@ type FeatureLike = Pick<IFeatureInput, "key" | "label" | "description" | "catego
 export const listFeatures = () => Feature.find().sort({ sortOrder: 1, key: 1 }).lean();
 
 export const planCell = (feature: FeatureLike, tier: PLAN_TIER): PlanFeatureCell => {
-  if (feature.limitKey) {
+  const plan = feature.plans.find((p) => p.tier === tier);
+
+  // a plan value like "1/30 days" wins over the bare limit
+  if (feature.limitKey && !plan?.value) {
     const limit = PLAN_LIMITS[tier][feature.limitKey];
-    if (limit === 0) return { included: false, value: null };
-    return { included: true, value: limit === null ? "Custom" : limit.toLocaleString("en-GB") };
+    if (limit === null) return { included: true, value: "Custom" };
+    return { included: limit > 0, value: String(limit) };
   }
 
-  const plan = feature.plans.find((p) => p.tier === tier);
-  return { included: Boolean(plan), value: plan?.value ?? null };
+  return { included: Boolean(plan) && plan?.included !== false, value: plan?.value ?? null };
 };
 
 export const toFeatureDto = (feature: FeatureLike): PricingFeatureDto => ({

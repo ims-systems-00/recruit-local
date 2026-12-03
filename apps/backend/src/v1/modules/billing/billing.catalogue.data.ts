@@ -40,7 +40,7 @@ export const CATALOGUE_PRODUCTS: CatalogueProduct[] = [
     code: BILLING_PRODUCT_CODE.ADVERT,
     tier: null,
     name: "Single job advert",
-    description: "One job shown at the top for 30 days. Never renews.",
+    description: "One job advert, live for 30 days. Never renews.",
   },
   {
     code: BILLING_PRODUCT_CODE.BRONZE,

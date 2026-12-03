@@ -28,13 +28,6 @@ const CANCELLATION_REASONS = [
   'Other',
 ] as const;
 
-const LOST_FEATURES = [
-  'Premium support',
-  'Advanced analytics',
-  'Priority support',
-  'Enhanced AI shortlisting',
-];
-
 type CancelStep = 'scheduled' | 'reason' | 'cancelled';
 
 export default function CancelSubscriptionDialog({
@@ -42,13 +35,17 @@ export default function CancelSubscriptionDialog({
   onOpenChange,
   planName,
   validUntilDate,
+  lostFeatures,
+  isPending,
   onConfirmCancel,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   planName: string;
   validUntilDate: string;
-  onConfirmCancel: (reason?: string) => void;
+  lostFeatures: string[];
+  isPending: boolean;
+  onConfirmCancel: (reason: string | undefined, onSuccess: () => void) => void;
 }) {
   const [step, setStep] = useState<CancelStep>('scheduled');
 
@@ -79,16 +76,16 @@ export default function CancelSubscriptionDialog({
     }
   }, [open, reset]);
 
+  const showCancelled = () => setStep('cancelled');
+
   const handleSkipReason = () => {
-    onConfirmCancel(undefined);
-    setStep('cancelled');
+    onConfirmCancel(undefined, showCancelled);
   };
 
   const onSubmitReason = handleSubmit((data) => {
     const finalReason =
       data.reason === 'Other' ? data.otherReason?.trim() : data.reason;
-    onConfirmCancel(finalReason);
-    setStep('cancelled');
+    onConfirmCancel(finalReason, showCancelled);
   });
 
   return (
@@ -112,14 +109,16 @@ export default function CancelSubscriptionDialog({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-spacing-xs text-body-sm text-text-gray-tertiary">
-              <p>After this date:</p>
-              <ul className="list-disc pl-5 space-y-spacing-3xs">
-                {LOST_FEATURES.map((feature) => (
-                  <li key={feature}>{feature}</li>
-                ))}
-              </ul>
-            </div>
+            {lostFeatures.length > 0 && (
+              <div className="space-y-spacing-xs text-body-sm text-text-gray-tertiary">
+                <p>After this date you lose:</p>
+                <ul className="list-disc pl-5 space-y-spacing-3xs">
+                  {lostFeatures.map((feature) => (
+                    <li key={feature}>{feature}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-spacing-xl pt-spacing-xs">
               <Button
@@ -225,12 +224,14 @@ export default function CancelSubscriptionDialog({
                 type="button"
                 variant="outline"
                 onClick={handleSkipReason}
+                disabled={isPending}
                 className="h-10 rounded-lg border-border-gray-primary text-text-gray-primary text-label-sm font-label-sm-strong! cursor-pointer"
               >
                 Skip
               </Button>
               <Button
                 type="submit"
+                disabled={isPending}
                 className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! hover:bg-bg-brand-solid-primary/90 cursor-pointer"
               >
                 Continue
@@ -254,7 +255,8 @@ export default function CancelSubscriptionDialog({
                 <span className="font-body-sm-strong! text-text-gray-primary">
                   until {validUntilDate}
                 </span>
-                . You can reactivate anytime and you will not be charged again.
+                . You won&apos;t be charged again, and you can keep your plan any
+                time before then.
               </DialogDescription>
             </DialogHeader>
           </>

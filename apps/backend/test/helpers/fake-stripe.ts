@@ -13,6 +13,15 @@ const list = <T>(items: T[]) =>
 const missing = (id: string) =>
   Object.assign(new Error(`No such object: '${id}'`), { code: "resource_missing", statusCode: 404 });
 
+// real Stripe refuses this pair
+const rejectAnchoredProrationDate = (params: Obj = {}) => {
+  if (params.billing_cycle_anchor?.type === "now" && params.proration_date !== undefined) {
+    throw Object.assign(new Error("You cannot specify `proration_date` when `billing_cycle_anchor=now`"), {
+      statusCode: 400,
+    });
+  }
+};
+
 /** In-memory stand-in for the parts of the Stripe API we call. Every call is logged in `calls`. */
 export class FakeStripe {
   calls: string[] = [];
@@ -223,6 +232,7 @@ export class FakeStripe {
       if (cancelling && subscription.schedule) {
         throw new Error(`Subscription ${id} is managed by schedule ${subscription.schedule}; release it first.`);
       }
+      rejectAnchoredProrationDate(params);
       this.updateParams.push(clone(params));
       const { cancel_at, items, billing_cycle_anchor, ...rest } = clone(params);
       delete rest.proration_behavior;
@@ -328,6 +338,7 @@ export class FakeStripe {
     },
     createPreview: async (params: Obj) => {
       this.calls.push("invoices.createPreview");
+      rejectAnchoredProrationDate(params.subscription_details);
       this.previewParams = clone(params);
       return clone(this.previewInvoice);
     },
@@ -339,6 +350,21 @@ export class FakeStripe {
       const charge = this.chargeStore.get(id);
       if (!charge) throw missing(id);
       return clone(charge);
+    },
+  };
+
+  paymentIntentStore = new Map<string, Obj>();
+
+  paymentIntents = {
+    retrieve: async (id: string, params: Obj = {}) => {
+      this.calls.push("paymentIntents.retrieve");
+      const intent = this.paymentIntentStore.get(id);
+      if (!intent) throw missing(id);
+      const result = clone(intent);
+      if (params.expand?.includes("latest_charge") && typeof result.latest_charge === "string") {
+        result.latest_charge = clone(this.chargeStore.get(result.latest_charge) ?? null);
+      }
+      return result;
     },
   };
 

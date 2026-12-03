@@ -155,13 +155,16 @@ seeder is not a substitute. The backend image ships the migrations directory and
 `migrate-mongo`, so `pnpm migrate:prod` works inside the running container.
 
 **Seeders** (`apps/backend/src/seeders/`) are all create-if-missing, so `pnpm seed` is safe
-to re-run against a populated database. Two things to know:
+to re-run against a populated database. Three things to know:
 
 - The prompt seeder writes **v1 only** and never touches an existing prompt, so editing a
   `DEFAULT_*_PROMPT` constant and re-seeding changes nothing. That is what
   `prompts:publish` is for.
 - The value seeder deletes values whose `type` is no longer in `VALUE_TYPE_ENUM`, i.e.
   deprecated types only.
+- The feature seeder makes the pricing-table registry match `billing.features.data.ts`:
+  it rewrites labels and plan cells, and deletes features no longer listed. Only `status`
+  is left alone, so a feature an admin switched live stays live.
 
 **Prompts.** The agent resolves its system prompts from the `prompts` collection and falls
 back to the in-code defaults when a prompt is missing — logging a warning and re-querying

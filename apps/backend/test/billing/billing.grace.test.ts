@@ -109,7 +109,7 @@ describe("grace period", () => {
           planName: "Silver",
           graceEndsAt: new Date(FAILED_AT.getTime() + 7 * DAY),
           daysLeft: 7,
-          billingUrl: "http://localhost:3000/recruiter/billing",
+          billingUrl: "http://localhost:3000/recruiter/upgrade-plan",
         },
       ]);
     });

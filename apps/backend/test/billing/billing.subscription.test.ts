@@ -20,6 +20,7 @@ import { syncSubscriptionNow } from "../../src/v1/modules/billing/subscription-s
 import {
   cancelSubscription,
   createPortalSession,
+  getInvoice,
   getOverview,
   keepSubscription,
   listInvoices,
@@ -171,6 +172,136 @@ describe("subscription management", () => {
     });
   });
 
+  describe("getInvoice", () => {
+    const ISSUER_ENV = ["BILLING_ISSUER_NAME", "BILLING_ISSUER_EMAIL", "BILLING_ISSUER_ADDRESS"];
+
+    const paidInvoice = (overrides: Record<string, unknown> = {}) => ({
+      id: "in_1",
+      customer: "cus_1",
+      status: "paid",
+      number: "RL-0001",
+      created: unix(PERIOD_START),
+      currency: "gbp",
+      subtotal: 238800,
+      total_excluding_tax: 238800,
+      total_taxes: [{ amount: 47760 }],
+      total: 286560,
+      amount_paid: 286560,
+      hosted_invoice_url: "https://invoice.test/in_1",
+      invoice_pdf: "https://invoice.test/in_1.pdf",
+      account_name: "Recruit Local Ltd",
+      customer_name: "Acme Ltd",
+      customer_email: "billing@acme.test",
+      customer_address: {
+        line1: "1 High Street",
+        line2: null,
+        city: "Leeds",
+        state: null,
+        postal_code: "LS1 1AA",
+        country: "GB",
+      },
+      status_transitions: { paid_at: unix(PERIOD_START) },
+      lines: {
+        object: "list",
+        data: [
+          {
+            id: "il_1",
+            description: "1 × Silver",
+            period: { start: unix(PERIOD_START), end: unix(PERIOD_END) },
+            quantity: 1,
+            pricing: { type: "price_details", unit_amount_decimal: "238800" },
+            amount: 238800,
+            taxes: [{ amount: 47760 }],
+          },
+        ],
+      },
+      payments: {
+        object: "list",
+        data: [{ status: "paid", payment: { type: "payment_intent", payment_intent: "pi_1" } }],
+      },
+      ...overrides,
+    });
+
+    beforeEach(() => {
+      ISSUER_ENV.forEach((name) => delete process.env[name]);
+      fake.chargeStore.set("ch_1", {
+        id: "ch_1",
+        payment_method_details: { type: "card", card: { brand: "visa", last4: "4242" } },
+      });
+      fake.paymentIntentStore.set("pi_1", { id: "pi_1", latest_charge: "ch_1" });
+    });
+
+    it("returns the lines, both parties and the card that paid it", async () => {
+      fake.invoiceStore.set("in_1", paidInvoice());
+
+      expect(await getInvoice(tenant(), "in_1", deps())).toMatchObject({
+        id: "in_1",
+        number: "RL-0001",
+        grossAmount: 286560,
+        paidAt: PERIOD_START.toISOString(),
+        billedTo: {
+          name: "Acme Ltd",
+          email: "billing@acme.test",
+          address: ["1 High Street", "Leeds", "LS1 1AA", "GB"],
+        },
+        issuer: { name: "Recruit Local Ltd", email: null, address: [] },
+        paymentMethod: { type: "card", brand: "visa", last4: "4242" },
+        paymentReference: "pi_1",
+        lines: [
+          {
+            id: "il_1",
+            description: "1 × Silver",
+            periodStart: PERIOD_START.toISOString(),
+            periodEnd: PERIOD_END.toISOString(),
+            quantity: 1,
+            unitAmount: 238800,
+            netAmount: 238800,
+            taxAmount: 47760,
+          },
+        ],
+      });
+    });
+
+    it("uses the configured seller details over the Stripe account name", async () => {
+      process.env.BILLING_ISSUER_NAME = "RL Trading Ltd";
+      process.env.BILLING_ISSUER_EMAIL = "billing@rl.test";
+      process.env.BILLING_ISSUER_ADDRESS = "2 Low Road, York, YO1 1AA";
+      fake.invoiceStore.set("in_1", paidInvoice());
+
+      const { issuer } = await getInvoice(tenant(), "in_1", deps());
+
+      expect(issuer).toEqual({
+        name: "RL Trading Ltd",
+        email: "billing@rl.test",
+        address: ["2 Low Road", "York", "YO1 1AA"],
+      });
+    });
+
+    it("has no payment details before it's paid", async () => {
+      fake.invoiceStore.set(
+        "in_1",
+        paidInvoice({ status: "open", status_transitions: { paid_at: null }, payments: { object: "list", data: [] } })
+      );
+
+      const invoice = await getInvoice(tenant(), "in_1", deps());
+
+      expect(invoice).toMatchObject({ paidAt: null, paymentMethod: null, paymentReference: null });
+      expect(fake.calls).not.toContain("paymentIntents.retrieve");
+    });
+
+    it.each([
+      ["another tenant's", { customer: "cus_other" }],
+      ["a draft", { status: "draft" }],
+    ])("hides %s invoice", async (_label, overrides) => {
+      fake.invoiceStore.set("in_1", paidInvoice(overrides));
+      await expect(getInvoice(tenant(), "in_1", deps())).rejects.toMatchObject({ httpStatusCode: 404 });
+    });
+
+    it("answers 404 for an invoice that doesn't exist", async () => {
+      await expect(getInvoice(tenant(), "in_missing", deps())).rejects.toMatchObject({ httpStatusCode: 404 });
+    });
+  });
+
   describe("createPortalSession", () => {
     it("opens the portal with our locked-down configuration", async () => {
       const { url } = await createPortalSession(tenant(), deps());
@@ -193,7 +324,7 @@ describe("subscription management", () => {
       expect(params).toEqual({
         customer: "cus_1",
         configuration: fake.portalStore[0].id,
-        return_url: "http://localhost:3000/recruiter/billing",
+        return_url: "http://localhost:3000/recruiter/upgrade-plan",
       });
     });
 
@@ -212,7 +343,7 @@ describe("subscription management", () => {
     it("cancels at the end of the paid year and keeps access until then", async () => {
       await subscribe();
 
-      const { subscription, droppedPendingChange } = await cancelSubscription(tenant(), deps());
+      const { subscription, droppedPendingChange } = await cancelSubscription(tenant(), null, deps());
 
       expect(subscription).toMatchObject({
         status: SUBSCRIPTION_STATUS.ACTIVE,
@@ -229,7 +360,7 @@ describe("subscription management", () => {
       await subscribe({}, BILLING_PRICE_CODE.GOLD_ANNUAL, ONE_MONTH_LATER);
       const commitmentEnd = new Date("2027-12-15T10:00:00Z");
 
-      const { subscription } = await cancelSubscription(tenant(), deps());
+      const { subscription } = await cancelSubscription(tenant(), null, deps());
 
       expect(fake.subscriptionStore.get("sub_1")?.cancel_at).toBe(unix(commitmentEnd));
       expect(subscription).toMatchObject({
@@ -255,7 +386,7 @@ describe("subscription management", () => {
         }
       );
 
-      const { subscription, droppedPendingChange } = await cancelSubscription(tenant(), deps());
+      const { subscription, droppedPendingChange } = await cancelSubscription(tenant(), null, deps());
 
       expect(fake.calls.indexOf("subscriptionSchedules.release")).toBeLessThan(
         fake.calls.indexOf("subscriptions.update")
@@ -265,27 +396,39 @@ describe("subscription management", () => {
       expect(subscription.cancelAtPeriodEnd).toBe(true);
     });
 
+    it("sends the reason to Stripe as the cancellation comment", async () => {
+      await subscribe();
+      await cancelSubscription(tenant(), "Too expensive", deps());
+      expect(fake.subscriptionStore.get("sub_1")?.cancellation_details).toMatchObject({ comment: "Too expensive" });
+    });
+
+    it("sends no cancellation details without a reason", async () => {
+      await subscribe();
+      await cancelSubscription(tenant(), null, deps());
+      expect(fake.subscriptionStore.get("sub_1")?.cancellation_details?.comment ?? null).toBeNull();
+    });
+
     it("does nothing more when the plan is already cancelling", async () => {
       await subscribe();
-      await cancelSubscription(tenant(), deps());
-      await cancelSubscription(tenant(), deps());
+      await cancelSubscription(tenant(), null, deps());
+      await cancelSubscription(tenant(), null, deps());
       expect(fake.calls.filter((c) => c === "subscriptions.update")).toHaveLength(1);
     });
 
     it("refuses when there's no plan", async () => {
-      await expect(cancelSubscription(tenant(), deps())).rejects.toMatchObject({ httpStatusCode: 404 });
+      await expect(cancelSubscription(tenant(), null, deps())).rejects.toMatchObject({ httpStatusCode: 404 });
     });
 
     it("refuses a plan whose first payment hasn't cleared", async () => {
       await subscribe({ status: "incomplete" });
-      await expect(cancelSubscription(tenant(), deps())).rejects.toMatchObject({ httpStatusCode: 409 });
+      await expect(cancelSubscription(tenant(), null, deps())).rejects.toMatchObject({ httpStatusCode: 409 });
     });
   });
 
   describe("keepSubscription", () => {
     it("undoes a cancellation at period end", async () => {
       await subscribe();
-      await cancelSubscription(tenant(), deps());
+      await cancelSubscription(tenant(), null, deps());
 
       const subscription = await keepSubscription(tenant(), deps());
 
@@ -299,7 +442,7 @@ describe("subscription management", () => {
 
     it("undoes a cancellation set at the commitment end", async () => {
       await subscribe({}, BILLING_PRICE_CODE.GOLD_ANNUAL, ONE_MONTH_LATER);
-      await cancelSubscription(tenant(), deps());
+      await cancelSubscription(tenant(), null, deps());
 
       const subscription = await keepSubscription(tenant(), deps());
 
@@ -334,6 +477,7 @@ describe("subscription management", () => {
     it.each([
       ["see the plan", controller.billingOverview],
       ["see invoices", controller.invoices],
+      ["see an invoice", controller.invoice],
       ["cancel", controller.cancelSubscription],
     ])("doesn't let a candidate %s", async (_label, handler) => {
       const candidate = session(undefined as never, ACCOUNT_TYPE_ENUMS.CANDIDATE);
