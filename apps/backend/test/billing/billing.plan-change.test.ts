@@ -175,12 +175,18 @@ describe("plan changes", () => {
       expect((await getOverview(tenant())).entitlements.tier).toBe(PLAN_TIER.BRONZE);
     });
 
-    it("refuses a preview that's over an hour old", async () => {
+    it("refuses a preview that's over 10 minutes old", async () => {
       await subscribe(BILLING_PRICE_CODE.BRONZE_ANNUAL);
       await expect(
-        change(BILLING_PRICE_CODE.GOLD_ANNUAL, { prorationDate: unix(MID_YEAR) - 2 * 60 * 60 })
+        change(BILLING_PRICE_CODE.GOLD_ANNUAL, { prorationDate: unix(MID_YEAR) - 11 * 60 })
       ).rejects.toMatchObject({ httpStatusCode: 409 });
       expect(fake.calls).not.toContain("subscriptions.update");
+    });
+
+    it("accepts a preview made a few minutes ago", async () => {
+      await subscribe(BILLING_PRICE_CODE.BRONZE_ANNUAL);
+      const result = await change(BILLING_PRICE_CODE.GOLD_ANNUAL, { prorationDate: unix(MID_YEAR) - 9 * 60 });
+      expect(result.status).toBe("applied");
     });
 
     it("replaces a scheduled downgrade", async () => {

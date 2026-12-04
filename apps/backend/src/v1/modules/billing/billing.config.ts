@@ -76,8 +76,8 @@ export const PRICING_PLANS: PricingPlanConfig[] = [
 
 export const SINGLE_ADVERT_DESCRIPTION = "For one-time hiring. No subscription, pay per advert.";
 
-/** Feature table columns, in order. Single is the pay-per-advert tier. */
-export const COMPARISON_TIERS = [PLAN_TIER.PAYG, PLAN_TIER.BRONZE, PLAN_TIER.SILVER, PLAN_TIER.GOLD];
+/** Feature table columns, in order. */
+export const COMPARISON_TIERS = [PLAN_TIER.BRONZE, PLAN_TIER.SILVER, PLAN_TIER.GOLD];
 
 /** The five numbers on each pricing card, in order. */
 export const KEY_FEATURE_KEYS = ["live_jobs", "team_users", "ai_assessments", "careers_page", "hr_advice"];

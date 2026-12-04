@@ -271,6 +271,9 @@ export function usePlanChangePreview(priceCode?: BILLING_PRICE_CODE | null) {
     enabled: !!priceCode,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    // stays well inside the backend's 10 minute window
+    refetchInterval: 5 * 60 * 1000,
+    refetchIntervalInBackground: true,
     queryFn: async () => {
       const response = await previewPlanChange(priceCode!);
       if (!response.success) throw new Error(response.message);

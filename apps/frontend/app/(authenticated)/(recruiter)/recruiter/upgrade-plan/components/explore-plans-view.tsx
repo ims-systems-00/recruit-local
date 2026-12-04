@@ -7,7 +7,6 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { Flame, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  BILLING_INTERVAL,
   BILLING_PRICE_CODE,
   PLAN_TIER,
   PricingResponseDto,
@@ -35,7 +34,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  formatPence,
+  planPriceDisplay,
   useBillingOverview,
   useCanManageBilling,
   useFeatureComparison,
@@ -69,31 +68,16 @@ const badgeClass =
   'inline-flex items-center rounded-md px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong!';
 
 function toPlanCards(pricing: PricingResponseDto): PlanCard[] {
-  const { currency, tax, plans } = pricing;
-  const money = (pence: number) => formatPence(pence, { currency });
-
-  return plans.map((plan) => {
-    const isAnnual =
-      plan.interval === BILLING_INTERVAL.YEAR &&
-      plan.monthlyEquivalentNet !== null;
-    return {
-      tier: plan.tier,
-      priceCode: plan.priceCode,
-      name: plan.name,
-      description: plan.description,
-      price: plan.price
-        ? money(isAnnual ? plan.monthlyEquivalentNet! : plan.price.netAmount)
-        : null,
-      priceUnit: isAnnual ? 'Per Month' : 'Per Year',
-      note:
-        plan.price && isAnnual
-          ? `Billed ${money(plan.price.netAmount)} annually upfront + ${tax.displayName}`
-          : null,
-      mostPopular: plan.mostPopular,
-      contactSales: plan.contactSales,
-      purchasable: plan.purchasable,
-    };
-  });
+  return pricing.plans.map((plan) => ({
+    tier: plan.tier,
+    priceCode: plan.priceCode,
+    name: plan.name,
+    description: plan.description,
+    ...planPriceDisplay(plan, pricing),
+    mostPopular: plan.mostPopular,
+    contactSales: plan.contactSales,
+    purchasable: plan.purchasable,
+  }));
 }
 
 export default function ExplorePlansView() {

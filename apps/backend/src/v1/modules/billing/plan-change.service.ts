@@ -38,7 +38,7 @@ interface Deps {
 }
 
 // an older preview has to be redone, so the charge still matches what was shown
-const PREVIEW_VALID_SECONDS = 60 * 60;
+const PREVIEW_VALID_SECONDS = 10 * 60;
 
 type SellablePrice = Awaited<ReturnType<typeof getSellablePrice>>;
 
