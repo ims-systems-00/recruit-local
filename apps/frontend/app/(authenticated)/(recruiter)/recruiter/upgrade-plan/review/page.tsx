@@ -13,10 +13,8 @@ import {
 } from '@/services/billing';
 import UpgradePlanBreadcrumb from '../components/upgrade-plan-breadcrumb';
 import PaymentDueCard from '../components/payment-due-card';
-import AddonsComingSoonCard from '../components/addons-coming-soon-card';
 import { useSelectedPlan } from '../hooks/use-selected-plan';
 import { useUpgradePlan } from '../context/upgrade-plan-context';
-import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
 
 export default function ReviewOrderSummaryPage() {
   const router = useRouter();
@@ -127,15 +125,6 @@ export default function ReviewOrderSummaryPage() {
                 </p>
               </div>
             )}
-
-            <AddonsComingSoonCard
-              title="Monthly add-ons"
-              addons={MONTHLY_ADDONS}
-            />
-            <AddonsComingSoonCard
-              title="One-off add-ons"
-              addons={ONE_OFF_ADDONS}
-            />
 
             {quote && (
               <div className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs space-y-spacing-xs">
