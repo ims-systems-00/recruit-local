@@ -34,6 +34,7 @@ import {
   getInvoice,
   getInvoices,
   getPricing,
+  getUsage,
   keepSubscription,
   previewPlanChange,
   startCheckout,
@@ -54,6 +55,7 @@ export const billingKeys = {
   comparison: () => [...billingKeys.all, 'comparison'] as const,
   overview: () => [...billingKeys.all, 'overview'] as const,
   invoices: () => [...billingKeys.all, 'invoices'] as const,
+  usage: () => [...billingKeys.all, 'usage'] as const,
   invoice: (invoiceId: string) =>
     [...billingKeys.invoices(), invoiceId] as const,
   quote: (priceCode: string) => [...billingKeys.all, 'quote', priceCode] as const,
@@ -80,9 +82,30 @@ function useInvalidatePlan() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: billingKeys.overview() }),
         queryClient.invalidateQueries({ queryKey: billingKeys.invoices() }),
+        queryClient.invalidateQueries({ queryKey: billingKeys.usage() }),
       ]),
     [queryClient],
   );
+}
+
+/** How much of each plan limit the tenant is using. */
+export function useUsage({ enabled = true }: { enabled?: boolean } = {}) {
+  const query = useQuery({
+    queryKey: billingKeys.usage(),
+    enabled,
+    queryFn: async () => {
+      const response = await getUsage();
+      if (!response.success) throw new Error(response.message);
+      return response.data;
+    },
+  });
+
+  return {
+    usage: query.data,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
+  };
 }
 
 export function usePricing() {

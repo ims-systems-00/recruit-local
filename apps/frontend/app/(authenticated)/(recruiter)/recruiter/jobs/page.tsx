@@ -6,6 +6,7 @@ import {
   BreadcrumbPage,
 } from '@/components/ui/breadcrumb';
 import Jobs from './sections/jobs';
+import { PlanUsageCounter } from '@/components/billing/plan-usage-counter';
 
 export default function JobLists() {
   return (
@@ -22,7 +23,11 @@ export default function JobLists() {
         </Breadcrumb>
       </div>
       <div className=" p-spacing-4xl">
-        <Jobs title="My Jobs" description="Create and View all your Jobs" />
+        <Jobs
+          title="My Jobs"
+          description="Create and View all your Jobs"
+          actions={<PlanUsageCounter limitKey="liveJobs" />}
+        />
       </div>
     </div>
   );

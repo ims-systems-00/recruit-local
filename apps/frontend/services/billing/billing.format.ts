@@ -1,8 +1,18 @@
 import {
   BILLING_INTERVAL,
+  type PlanLimitKey,
   type PricingPlanDto,
   type PricingResponseDto,
 } from '@rl/types';
+
+/** Plural, as each limit reads in counters and prompts. */
+export const PLAN_LIMIT_LABELS: Record<PlanLimitKey, string> = {
+  liveJobs: 'live vacancies',
+  users: 'employer users',
+  locations: 'locations',
+  aiAssessmentsPerMonth: 'AI assessments this month',
+  featuredCreditsPerMonth: 'featured credits this month',
+};
 
 /** Pence to money, e.g. 118800 → "£1,188" and 4950 → "£49.50". fixed always shows pence. */
 export function formatPence(

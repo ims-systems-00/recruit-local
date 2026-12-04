@@ -130,6 +130,7 @@ const PREVIEW_VALUE_CATEGORIES = [
 
 import MapByAddress from '@/components/map-by-address';
 import { useUpdateJob } from '@/services/jobs/jobs.client';
+import { usePlanLimitPrompt } from '@/components/billing/plan-limit-dialog';
 import { useRouter } from 'next/navigation';
 import PreviewQueryCard from '../steps/preview-query-card';
 import { QueryCard } from '../steps/additional-queries';
@@ -166,6 +167,7 @@ export default function Preview({
   defaultValues: JobData;
 }) {
   const { updateJob, isPending } = useUpdateJob();
+  const { showPlanLimit, planLimitDialog } = usePlanLimitPrompt();
   const [openAlertDialog, setOpenAlertDialog] = useState(false);
 
   const router = useRouter();
@@ -207,6 +209,7 @@ export default function Preview({
       onSuccessNext: (newData) => {
         router.push(`/recruiter/jobs`);
       },
+      onPlanLimit: showPlanLimit,
     });
   };
 
@@ -576,6 +579,7 @@ export default function Preview({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {planLimitDialog}
     </>
   );
 }

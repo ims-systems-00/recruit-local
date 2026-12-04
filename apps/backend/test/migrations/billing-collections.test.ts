@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { useTestDb } from "../helpers/db";
 import migration from "../../src/migrations/20261202120000-billing-collections.js";
 import planChangesMigration from "../../src/migrations/20261202130000-billing-plan-changes.js";
+import limitGuardsMigration from "../../src/migrations/20261204120000-billing-limit-guards.js";
 import { BillingPlanChange } from "../../src/models/billing-plan-change.model";
+import { BillingLimitGuard } from "../../src/models/billing-limit-guard.model";
 import { CataloguePrice } from "../../src/models/catalogue-price.model";
 import { BillingAccount } from "../../src/models/billing-account.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
@@ -21,6 +23,7 @@ const MODELS: Model<any>[] = [
   StripeEvent,
   Feature,
   BillingPlanChange,
+  BillingLimitGuard,
 ];
 
 type IndexSpec = { key: unknown; unique?: boolean; partialFilterExpression?: unknown };
@@ -41,6 +44,7 @@ describe("billing collections migration", () => {
   it("creates exactly the indexes the schemas declare", async () => {
     await migration.up(db());
     await planChangesMigration.up(db());
+    await limitGuardsMigration.up(db());
 
     for (const model of MODELS) {
       const fromSchema = model.schema.indexes().map(([key, options]) => ({ key, ...options }) as IndexSpec);

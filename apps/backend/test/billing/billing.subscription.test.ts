@@ -478,6 +478,7 @@ describe("subscription management", () => {
       ["see the plan", controller.billingOverview],
       ["see invoices", controller.invoices],
       ["see an invoice", controller.invoice],
+      ["see plan usage", controller.usage],
       ["cancel", controller.cancelSubscription],
     ])("doesn't let a candidate %s", async (_label, handler) => {
       const candidate = session(undefined as never, ACCOUNT_TYPE_ENUMS.CANDIDATE);

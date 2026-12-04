@@ -12,6 +12,7 @@ import type {
   InvoiceDto,
   PlanChangePreviewDto,
   PlanChangeResultDto,
+  PlanUsageDto,
   PortalSessionDto,
   PricingResponseDto,
   SubscriptionDto,
@@ -135,6 +136,15 @@ export async function getInvoices(): Promise<BillingApiResponse<InvoiceDto[]>> {
     };
   } catch (error) {
     return handleServerError(error, 'Failed to fetch invoices');
+  }
+}
+
+export async function getUsage(): Promise<BillingApiResponse<PlanUsageDto>> {
+  try {
+    const res = await axiosServer.get(`${API_ENDPOINT}/usage`);
+    return { success: true, data: res.data.usage, message: res.data.message };
+  } catch (error) {
+    return handleServerError(error, 'Failed to fetch your plan usage');
   }
 }
 

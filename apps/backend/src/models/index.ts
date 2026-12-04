@@ -54,6 +54,7 @@ export * from "./billing-account.model";
 export * from "./billing-subscription.model";
 export * from "./billing-checkout.model";
 export * from "./billing-plan-change.model";
+export * from "./billing-limit-guard.model";
 export * from "./payment.model";
 export * from "./stripe-event.model";
 export * from "./feature.model";

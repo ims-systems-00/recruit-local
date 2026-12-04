@@ -99,6 +99,27 @@ export interface Entitlements {
   features: string[];
 }
 
+export type PlanLimitKey = keyof PlanLimits;
+
+/** limit null = no cap. */
+export interface PlanLimitUsage {
+  used: number;
+  limit: number | null;
+}
+
+/** Only limits the backend counts and enforces appear here. */
+export type PlanUsageDto = Partial<Record<PlanLimitKey, PlanLimitUsage>>;
+
+export enum BILLING_ERROR_CODE {
+  PLAN_LIMIT_REACHED = 'plan_limit_reached',
+}
+
+/** Sent as the error's data with PLAN_LIMIT_REACHED. */
+export interface PlanLimitErrorData extends PlanLimitUsage {
+  key: PlanLimitKey;
+  tier: PLAN_TIER;
+}
+
 /** included + null = tick, not included + null = dash, otherwise show value (e.g. "10", "Paid"). */
 export interface PlanFeatureCell {
   included: boolean;

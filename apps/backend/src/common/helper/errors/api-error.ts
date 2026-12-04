@@ -5,6 +5,10 @@ interface ApiErrorOptions {
   appCode?: number | null;
   httpReasonPhrase?: ReasonPhrases;
   httpStatusCode?: StatusCodes;
+  /** Sent to the client as code, for errors it acts on. */
+  errorCode?: string;
+  /** Sent to the client as data alongside errorCode. */
+  errorData?: unknown;
 }
 
 export class ApiError extends Error {
@@ -12,6 +16,8 @@ export class ApiError extends Error {
   public appCode?: number | null;
   public httpReasonPhrase?: string;
   public httpStatusCode?: number;
+  public errorCode?: string;
+  public errorData?: unknown;
   public timestamp: Date;
   public isOperational: boolean;
 
@@ -29,6 +35,8 @@ export class ApiError extends Error {
     this.httpStatusCode = options?.httpStatusCode;
     this.httpReasonPhrase = options?.httpReasonPhrase;
     this.appCode = options?.appCode;
+    this.errorCode = options?.errorCode;
+    this.errorData = options?.errorData;
     this.timestamp = new Date();
     this.isOperational = true;
     Object.setPrototypeOf(this, new.target.prototype);

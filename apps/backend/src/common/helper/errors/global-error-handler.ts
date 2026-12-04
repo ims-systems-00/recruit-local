@@ -8,6 +8,8 @@ interface ErrorWithStatus extends Error {
   status?: string;
   isOperational?: boolean;
   code?: number;
+  errorCode?: string;
+  errorData?: unknown;
 }
 
 const handleDatabaseError = (error: MongooseError) => {
@@ -22,6 +24,8 @@ const sendErrorDev = (err: ErrorWithStatus, req: Request, res: Response): void =
   res.status(err.httpStatusCode || 500).json({
     status: err.status || "error",
     message: err.message,
+    code: err.errorCode,
+    data: err.errorData,
     error: err,
     stack: err.stack,
   });
@@ -32,6 +36,8 @@ const sendErrorProd = (err: ErrorWithStatus, req: Request, res: Response): void 
     res.status(err.httpStatusCode || 500).json({
       status: err.status || "error",
       message: err.message,
+      code: err.errorCode,
+      data: err.errorData,
     });
   } else {
     // Log unknown errors

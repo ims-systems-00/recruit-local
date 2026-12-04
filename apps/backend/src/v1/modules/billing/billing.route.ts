@@ -26,6 +26,7 @@ import {
   keepSubscription,
   planChangePreview,
   updateFeature,
+  usage,
 } from "./billing.controller";
 
 const router = express.Router();
@@ -46,6 +47,7 @@ router.post(
 );
 router.post("/subscription/change", parseBody(planChangeBodySchema), handleController(changePlan));
 router.delete("/subscription/pending-change", handleController(cancelPendingChange));
+router.get("/usage", handleController(usage));
 router.get("/invoices", handleController(invoices));
 router.get("/invoices/:invoiceId", validateParams(invoiceParamsSchema), handleController(invoice));
 router.post("/portal", handleController(billingPortal));

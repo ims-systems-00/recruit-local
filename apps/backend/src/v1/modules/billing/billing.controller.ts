@@ -10,6 +10,7 @@ import * as featureService from "./feature.service";
 import * as checkoutService from "./checkout.service";
 import * as subscriptionService from "./subscription.service";
 import * as planChangeService from "./plan-change.service";
+import * as limitsService from "./limits.service";
 
 export const publicPricing = async (_params: ControllerParams) =>
   new ApiResponse({
@@ -95,6 +96,17 @@ export const invoices = async ({ req }: ControllerParams) => {
     statusCode: StatusCodes.OK,
     data: await subscriptionService.listInvoices(tenantId),
     fieldName: "invoices",
+  });
+};
+
+export const usage = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session, AbilityAction.Read);
+
+  return new ApiResponse({
+    message: "Plan usage retrieved.",
+    statusCode: StatusCodes.OK,
+    data: await limitsService.getUsage(tenantId),
+    fieldName: "usage",
   });
 };
 
