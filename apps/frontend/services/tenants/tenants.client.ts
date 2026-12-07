@@ -12,6 +12,7 @@ import {
   createOrganizationSchema,
 } from '@/app/(auth)/recruiter/onboarding/create-organization/create-organization.schema';
 import { useSession } from 'next-auth/react';
+import { USER_ROLE_ENUMS } from '@rl/types';
 
 export const tenantKeys = {
   all: ['tenants'] as const,
@@ -61,6 +62,8 @@ export function useCreateTanent() {
         user: {
           ...session?.user,
           tenantId: res.data?.tenant?._id,
+          // the backend makes the creator the admin
+          role: USER_ROLE_ENUMS.ADMIN,
         },
       });
       form.reset();

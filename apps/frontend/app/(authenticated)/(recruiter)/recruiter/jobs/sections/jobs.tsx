@@ -167,9 +167,11 @@ export const userColumns: ColumnDef<JobData>[] = [
 export default function Jobs({
   title,
   description,
+  actions,
 }: {
   title: string;
   description: string;
+  actions?: React.ReactNode;
 }) {
   const [search, setSearch] = useState('');
 
@@ -240,6 +242,7 @@ export default function Jobs({
           </p>
         </div>
         <div className=" flex flex-col sm:flex-row items-start sm:items-center gap-spacing-2xl">
+          {actions}
           <Button
             disabled={isLoading}
             onClick={onCreate}

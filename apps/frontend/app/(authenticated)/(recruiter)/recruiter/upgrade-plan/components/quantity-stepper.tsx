@@ -11,6 +11,7 @@ export default function QuantityStepper({
   min = 0,
   max = 99,
   ariaLabelPrefix = 'Quantity',
+  disabled = false,
 }: {
   value: number;
   onDecrement: () => void;
@@ -18,13 +19,14 @@ export default function QuantityStepper({
   min?: number;
   max?: number;
   ariaLabelPrefix?: string;
+  disabled?: boolean;
 }) {
   return (
     <div className="inline-flex items-center gap-spacing-lg">
       <button
         type="button"
         onClick={onDecrement}
-        disabled={value <= min}
+        disabled={disabled || value <= min}
         aria-label={`Decrease ${ariaLabelPrefix}`}
         className={cn(
           'flex size-7 items-center justify-center rounded-full border border-border-gray-primary bg-bg-white text-text-gray-secondary transition-colors cursor-pointer hover:bg-bg-gray-soft-secondary disabled:opacity-40 disabled:cursor-not-allowed',
@@ -38,7 +40,7 @@ export default function QuantityStepper({
       <button
         type="button"
         onClick={onIncrement}
-        disabled={value >= max}
+        disabled={disabled || value >= max}
         aria-label={`Increase ${ariaLabelPrefix}`}
         className={cn(
           'flex size-7 items-center justify-center rounded-full border border-border-gray-primary bg-bg-white text-text-gray-secondary transition-colors cursor-pointer hover:bg-bg-gray-soft-secondary disabled:opacity-40 disabled:cursor-not-allowed',

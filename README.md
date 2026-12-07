@@ -123,9 +123,12 @@ pnpm backend:dev           # nodemon + ts-node
 pnpm frontend:dev          # next dev --turbopack
 pnpm lint                  # eslint, flat config
 pnpm format                # prettier --write .
+pnpm test                  # backend tests (Vitest)
 ```
 
-There is no test suite. Verify changes by building and by exercising the API.
+Backend tests live in `apps/backend/test/` and run against an in-memory MongoDB replica set,
+so they need no Docker or `.env`. The first run downloads the MongoDB binary (~65 MB). So far
+they cover billing; other modules are verified by building and exercising the API.
 
 Prettier configs differ per workspace on purpose — the backend uses double quotes at
 `printWidth: 120`, everything else single quotes. Don't normalize across that boundary.
@@ -152,13 +155,16 @@ seeder is not a substitute. The backend image ships the migrations directory and
 `migrate-mongo`, so `pnpm migrate:prod` works inside the running container.
 
 **Seeders** (`apps/backend/src/seeders/`) are all create-if-missing, so `pnpm seed` is safe
-to re-run against a populated database. Two things to know:
+to re-run against a populated database. Three things to know:
 
 - The prompt seeder writes **v1 only** and never touches an existing prompt, so editing a
   `DEFAULT_*_PROMPT` constant and re-seeding changes nothing. That is what
   `prompts:publish` is for.
 - The value seeder deletes values whose `type` is no longer in `VALUE_TYPE_ENUM`, i.e.
   deprecated types only.
+- The feature seeder makes the pricing-table registry match `billing.features.data.ts`:
+  it rewrites labels and plan cells, and deletes features no longer listed. Only `status`
+  is left alone, so a feature an admin switched live stays live.
 
 **Prompts.** The agent resolves its system prompts from the `prompts` collection and falls
 back to the in-code defaults when a prompt is missing — logging a warning and re-querying
@@ -299,6 +305,93 @@ export LIBREOFFICE_BIN="/Applications/LibreOffice.app/Contents/MacOS/soffice"
 See [CLAUDE.md](CLAUDE.md) for the architecture tour: module layout, the request pipeline,
 the CASL field-level authorization model, and how background work is split between BullMQ
 and Agenda.
+
+---
+
+## 9. Billing (Stripe)
+
+Employers pay for annual plans (Bronze, Silver, Gold) through Stripe Checkout; candidates never
+pay. Code lives in `apps/backend/src/v1/modules/billing/`. Stripe is the source of truth: our
+`billingsubscriptions` and `payments` collections are written by the webhook, and access only
+starts once Stripe confirms payment.
+
+### Environment
+
+All in `apps/backend/.env.dev` / `.env`; the examples list them with comments.
+
+| Key | Notes |
+| --- | --- |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` | Test keys. Live keys are refused unless `STRIPE_ALLOW_LIVE_KEYS=true`. |
+| `STRIPE_WEBHOOK_SECRET` | From `stripe listen` locally, or the dashboard webhook endpoint when deployed. |
+| `STRIPE_TAX_MODE` | `auto` (Stripe Tax if active, else a 20% exclusive Tax Rate), `stripe_tax` or `tax_rate`. |
+| `STRIPE_ENABLE_BACS` | `true` once Bacs Direct Debit is activated on the Stripe account. |
+| `BILLING_TERMS_VERSION`, `BILLING_TERMS_URL` | **Checkout refuses to run until both are set.** The version is stored with every checkout and plan change. |
+| `BILLING_GRACE_PERIOD_DAYS`, `BILLING_GRACE_REMINDER_DAYS` | Defaults 7 and `0,3,6`. |
+| `BILLING_TAX_COUNTRY`, `BILLING_SUCCESS_URL`, `BILLING_CANCEL_URL`, `BILLING_PORTAL_RETURN_URL` | Optional. |
+| `BILLING_INVOICE_PAYMENTS_ENABLED`, `BILLING_INVOICE_DAYS_UNTIL_DUE`, `BILLING_LIVE_ADVERTS_AFTER_GRACE` | Placeholders for open business decisions (TBD-13, TBD-11). Leave the defaults. |
+
+### First-time setup
+
+```sh
+pnpm migrate:dev                                              # billing collections and indexes
+pnpm seed:dev                                                 # includes the feature registry
+pnpm --filter @rl/backend stripe:sync:dev -- --dry-run        # show what would be created in Stripe
+pnpm --filter @rl/backend stripe:sync:dev                     # products, prices, VAT rate, customer portal
+```
+
+The sync is safe to re-run; a second run reports "Everything is up to date". In production use
+`pnpm stripe:sync` inside the backend container.
+
+### Webhook
+
+`POST /api/v1/billing/webhook`, mounted before the JSON parser and outside the rate limiter.
+For a deployed environment create the endpoint in the Stripe dashboard with these events:
+
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed`, `checkout.session.expired`,
+`customer.subscription.created`, `customer.subscription.updated`,
+`customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`.
+
+### Testing locally with the Stripe CLI
+
+```sh
+stripe login
+stripe listen --forward-to localhost:9027/api/v1/billing/webhook
+# copy the whsec_… it prints into STRIPE_WEBHOOK_SECRET and restart the backend
+```
+
+Full flow: log in as a tenant admin, then `POST /api/v1/billing/checkout/quote` and
+`POST /api/v1/billing/checkout` with `{ "priceCode": "RL-SI-A", "acceptTerms": true, "termsVersion": "<BILLING_TERMS_VERSION>" }`.
+Open the returned `url` and pay with card `4242 4242 4242 4242` (any future date and CVC).
+`GET /api/v1/billing/subscription` shows Silver as active once `invoice.paid` arrives.
+
+Useful test cards: `4000 0025 0000 3155` (needs authentication), `4000 0000 0000 0341`
+(attaches, then fails on renewal; use with a Stripe test clock to see past-due and the grace period).
+Bacs test details: sort code `10-88-00`, account `00012345`.
+
+Individual events (Stripe's fixtures have no RecruitLocal tenant, so they're stored and
+acknowledged but change nothing):
+
+```sh
+stripe trigger checkout.session.completed
+stripe trigger customer.subscription.updated
+stripe trigger invoice.payment_failed
+stripe trigger charge.refunded
+stripe events resend evt_…        # a duplicate is answered with "outcome": "duplicate"
+```
+
+### Changing a price
+
+Prices live in `billing.catalogue.data.ts`. Never edit the amount of a version that has been
+synced; the sync refuses. Instead set the current version to `RETIRED`, add the next version
+as `ACTIVE`, and run the sync. Existing subscribers keep paying the old Stripe price; new
+checkouts get the new one.
+
+### Open business decisions
+
+Search the code for `TODO(TBD-` before changing these: TBD-08 (early exit from a commitment),
+TBD-09 (refunds), TBD-11 (live adverts after the grace period), TBD-13 (invoice / bank-transfer
+billing) and TBD-19 (employer verification).
 
 ---
 

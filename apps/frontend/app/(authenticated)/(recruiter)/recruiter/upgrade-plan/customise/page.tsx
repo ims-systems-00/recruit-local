@@ -11,32 +11,20 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { cn } from '@/lib/utils';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useCanManageBilling } from '@/services/billing';
 import UpgradePlanBreadcrumb from '../components/upgrade-plan-breadcrumb';
 import PaymentDueCard from '../components/payment-due-card';
 import QuantityStepper from '../components/quantity-stepper';
-import { useUpgradePlan } from '../context/upgrade-plan-context';
+import { useSelectedPlan } from '../hooks/use-selected-plan';
 import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
 import { AddonItem } from '../types';
 
 export default function CustomisePlanPage() {
   const router = useRouter();
-  const {
-    selectedPlan,
-    billingCycle,
-    totalPayableToday,
-    addonQuantities,
-    incrementAddon,
-    decrementAddon,
-    clearAddons,
-    assessmentTier,
-    setAssessmentTier,
-  } = useUpgradePlan();
-
-  const handleSkipAddons = () => {
-    clearAddons();
-    router.push('/recruiter/upgrade-plan/review');
-  };
+  const canManage = useCanManageBilling();
+  const { plan, currency, taxName, isLoading, isError, error } =
+    useSelectedPlan();
 
   const handleReviewSummary = () => {
     router.push('/recruiter/upgrade-plan/review');
@@ -62,75 +50,46 @@ export default function CustomisePlanPage() {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {items.map((addon) => {
-          const qty = addonQuantities[addon.id] || 0;
-          return (
-            <TableRow
-              key={addon.id}
-              className="border-b border-border-gray-secondary last:border-b-0 hover:bg-bg-gray-soft-secondary/30"
-            >
-              <TableCell className="py-spacing-2xl px-spacing-3xl whitespace-normal">
-                <div className="space-y-spacing-3xs">
+        {items.map((addon) => (
+          <TableRow
+            key={addon.id}
+            className="border-b border-border-gray-secondary last:border-b-0 hover:bg-bg-gray-soft-secondary/30"
+          >
+            <TableCell className="py-spacing-2xl px-spacing-3xl whitespace-normal">
+              <div className="space-y-spacing-3xs">
+                <div className="flex items-center gap-spacing-sm flex-wrap">
                   <p className="text-label-sm font-label-sm-strong! text-text-gray-primary">
                     {addon.name}
                   </p>
-                  <p className="text-body-xs text-text-gray-tertiary">
-                    {addon.description}
-                  </p>
-                </div>
-              </TableCell>
-              <TableCell className="py-spacing-2xl px-spacing-2xl">
-                <div className="pl-spacing-xl flex flex-wrap items-center gap-spacing-sm">
-                  <span className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
-                    {addon.hasTieredAssessments
-                      ? assessmentTier === '500'
-                        ? '£99'
-                        : '£25'
-                      : addon.priceLabel}
+                  <span className="inline-flex items-center rounded-md border border-border-gray-secondary bg-bg-gray-soft-secondary px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong! text-text-gray-tertiary">
+                    Coming soon
                   </span>
-                  {addon.hasTieredAssessments && (
-                    <div className="inline-flex items-center rounded-md border border-border-gray-secondary bg-bg-gray-soft-secondary p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setAssessmentTier('100')}
-                        className={cn(
-                          'rounded px-spacing-sm py-0.5 text-label-xs font-label-xs-strong! transition-colors cursor-pointer',
-                          assessmentTier === '100'
-                            ? 'bg-bg-white text-text-brand-primary shadow-xs'
-                            : 'text-text-gray-quaternary',
-                        )}
-                      >
-                        100 (£25)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAssessmentTier('500')}
-                        className={cn(
-                          'rounded px-spacing-sm py-0.5 text-label-xs font-label-xs-strong! transition-colors cursor-pointer',
-                          assessmentTier === '500'
-                            ? 'bg-bg-white text-text-brand-primary shadow-xs'
-                            : 'text-text-gray-quaternary',
-                        )}
-                      >
-                        500 (£99)
-                      </button>
-                    </div>
-                  )}
                 </div>
-              </TableCell>
-              <TableCell className="py-spacing-2xl px-spacing-2xl">
-                <div className="pl-spacing-xl">
-                  <QuantityStepper
-                    value={qty}
-                    onDecrement={() => decrementAddon(addon.id)}
-                    onIncrement={() => incrementAddon(addon.id)}
-                    ariaLabelPrefix={addon.name}
-                  />
-                </div>
-              </TableCell>
-            </TableRow>
-          );
-        })}
+                <p className="text-body-xs text-text-gray-tertiary">
+                  {addon.description}
+                </p>
+              </div>
+            </TableCell>
+            <TableCell className="py-spacing-2xl px-spacing-2xl">
+              <div className="pl-spacing-xl">
+                <span className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
+                  {addon.priceLabel}
+                </span>
+              </div>
+            </TableCell>
+            <TableCell className="py-spacing-2xl px-spacing-2xl">
+              <div className="pl-spacing-xl">
+                <QuantityStepper
+                  value={0}
+                  disabled
+                  onDecrement={() => undefined}
+                  onIncrement={() => undefined}
+                  ariaLabelPrefix={addon.name}
+                />
+              </div>
+            </TableCell>
+          </TableRow>
+        ))}
       </TableBody>
     </Table>
   );
@@ -152,7 +111,7 @@ export default function CustomisePlanPage() {
             Customise Your Plan
           </h1>
           <p className="text-body-sm text-text-gray-tertiary">
-            Enhance your recruitment plan with optional add-ons.
+            Add-ons are coming soon. For now, continue to review your plan.
           </p>
         </div>
 
@@ -190,15 +149,24 @@ export default function CustomisePlanPage() {
 
           {/* Right Column: Payment Due Card */}
           <div className="lg:col-span-4 lg:sticky lg:top-6">
-            <PaymentDueCard
-              plan={selectedPlan}
-              billingCycle={billingCycle}
-              totalPayableToday={totalPayableToday}
-              primaryLabel="Review order summary"
-              onPrimaryClick={handleReviewSummary}
-              secondaryLabel="Skip add-ons"
-              onSecondaryClick={handleSkipAddons}
-            />
+            {isLoading && <Skeleton className="h-[320px] rounded-2xl" />}
+
+            {isError && (
+              <p className="text-body-sm text-text-gray-tertiary">
+                {error?.message || "We couldn't load this plan."}
+              </p>
+            )}
+
+            {plan && (
+              <PaymentDueCard
+                plan={plan}
+                currency={currency}
+                taxName={taxName}
+                primaryLabel="Review order summary"
+                primaryDisabled={!canManage || !plan.purchasable}
+                onPrimaryClick={handleReviewSummary}
+              />
+            )}
           </div>
         </div>
       </div>

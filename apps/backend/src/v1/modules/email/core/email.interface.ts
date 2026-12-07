@@ -4,7 +4,9 @@ export type EmailTemplateNames =
   | "account-invitation"
   | "task-assigned"
   | "quotation"
-  | "auditor-job-request";
+  | "auditor-job-request"
+  | "billing-payment-failed"
+  | "billing-plan-paused";
 
 export type Subject = string;
 export type Receiver = string;

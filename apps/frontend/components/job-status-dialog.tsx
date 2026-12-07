@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { useUpdateJob } from '@/services/jobs/jobs.client';
-import { JOBS_STATUS_ENUMS } from '@rl/types';
+import { JOBS_STATUS_ENUMS, type PlanLimitErrorData } from '@rl/types';
 import { CircleQuestionMark, X } from 'lucide-react';
 
 export type JobStatusChange = 'close' | 'publish';
@@ -36,6 +36,7 @@ type JobStatusDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  onPlanLimit?: (limit: PlanLimitErrorData, message: string) => void;
 };
 
 export default function JobStatusDialog({
@@ -44,6 +45,7 @@ export default function JobStatusDialog({
   open,
   onOpenChange,
   onSuccess,
+  onPlanLimit,
 }: JobStatusDialogProps) {
   const { updateJob, isPending } = useUpdateJob();
   const copy = COPY[change];
@@ -57,6 +59,12 @@ export default function JobStatusDialog({
         onOpenChange(false);
         onSuccess?.();
       },
+      onPlanLimit:
+        onPlanLimit &&
+        ((limit, message) => {
+          onOpenChange(false);
+          onPlanLimit(limit, message);
+        }),
     });
 
   return (

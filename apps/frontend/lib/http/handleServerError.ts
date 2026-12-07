@@ -11,6 +11,8 @@ export function handleServerError(
         error.response?.data?.message ?? error.message ?? fallbackMessage,
       // undefined when the server never answered
       status: error.response?.status,
+      code: error.response?.data?.code as string | undefined,
+      data: error.response?.data?.data as unknown,
     };
   }
 

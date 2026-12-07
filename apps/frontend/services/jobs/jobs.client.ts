@@ -19,6 +19,8 @@ import {
   updateJob,
 } from './jobs.server';
 import { JobData, JobListFilters, JobListResponse } from './job.type';
+import type { PlanLimitErrorData } from '@rl/types';
+import { billingKeys, planLimitFrom } from '@/services/billing';
 import { MultiStepJobFormValues } from '@/app/(authenticated)/(recruiter)/recruiter/job/[uid]/edit/job.schema';
 
 export const jobKeys = {
@@ -164,19 +166,28 @@ export function useUpdateJob() {
     data,
     onSuccessNext,
     onError,
+    onPlanLimit,
   }: {
     id: string;
     data: Partial<MultiStepJobFormValues>;
     onSuccessNext?: (data: Partial<JobData>) => void;
     onError?: () => void;
+    /** Shows the upgrade prompt instead of a toast. */
+    onPlanLimit?: (limit: PlanLimitErrorData, message: string) => void;
   }) => {
     try {
       const response = await mutation.mutateAsync({ id, data });
+      const limit = planLimitFrom(response);
 
-      if (response.success) {
+      if (limit && onPlanLimit) {
+        onPlanLimit(limit, response.message ?? '');
+        onError?.();
+      } else if (response.success) {
         toast.success(response.message || 'Job updated successfully');
         onSuccessNext?.(response.data as Partial<JobData>);
         queryClient.invalidateQueries({ queryKey: ['jobs'] });
+        // publishing or closing changes the live vacancy count
+        queryClient.invalidateQueries({ queryKey: billingKeys.usage() });
       } else {
         toast.error(response.message);
         onError?.();

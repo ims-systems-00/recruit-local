@@ -24,7 +24,7 @@ import {
 } from "./job.query";
 import * as FileMediaService from "../file-media/file-media.service";
 import { modelNames } from "../../../models/constants";
-import { VISIBILITY_ENUM } from "@rl/types";
+import { JOBS_STATUS_ENUMS, VISIBILITY_ENUM } from "@rl/types";
 import {
   IJobListParams,
   IJobGetParams,
@@ -352,6 +352,17 @@ export const update = async ({ query, payload, session }: IJobUpdateParams) => {
 
   const jobResponse = await getOne({ query: { _id: (updatedJob as any)._id.toString() }, session });
   return jobResponse;
+};
+
+/** A status-only write with no side effects, so it's safe inside a retried transaction. */
+export const setStatus = async ({
+  query,
+  status,
+  session,
+}: IJobGetParams & { status: JOBS_STATUS_ENUMS }) => {
+  const sanitizedQuery = sanitizeQueryIds(query);
+  const { matchedCount } = await Job.updateOne(sanitizedQuery, { $set: { status } }, { session });
+  if (!matchedCount) throw new NotFoundException("Job not found.");
 };
 
 export const softDelete = async ({ query, session }: IJobGetParams) => {

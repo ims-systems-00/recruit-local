@@ -19,6 +19,9 @@ export type SuccessResponse<T> = {
 export type ErrorResponse = {
   success: false;
   message: string;
+  /** Set for errors the UI acts on, such as a plan limit. */
+  code?: string;
+  data?: unknown;
 };
 
 export type ApiResponse<T> = SuccessResponse<T> | ErrorResponse;

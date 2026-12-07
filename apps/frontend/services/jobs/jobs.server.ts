@@ -20,6 +20,8 @@ type SuccessResponse<T = any> = {
 type ErrorResponse = {
   success: false;
   message: string;
+  code?: string;
+  data?: unknown;
 };
 
 export type ApiResponse<T = any> = SuccessResponse<T> | ErrorResponse;

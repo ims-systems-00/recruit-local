@@ -26,6 +26,10 @@ import { computeJobMatch, computeJobMatchBreakdown } from "./match/job-match";
 import { loadMatchProfile } from "./match/profile.service";
 import { buildJobCopy } from "./job.duplicate";
 import type { IJobInput } from "../../../models/job.model";
+import type { IJobUpdateParams } from "./job.interface";
+import type { Types } from "mongoose";
+import { enforceLimit } from "../billing/limits.service";
+import { enqueueJobKeywords } from "../../../queue/keywordUpdateQueue";
 import pick from "lodash/pick";
 
 const PUBLIC_JOB_FIELDS = [
@@ -334,6 +338,24 @@ export const duplicate = async ({ req }: ControllerParams) => {
   });
 };
 
+// edits are saved first so a refused publish keeps them
+const publishJob = async (
+  jobId: string,
+  tenantId: Types.ObjectId | string,
+  { status, ...edits }: IJobUpdateParams["payload"]
+) => {
+  const query = { _id: jobId };
+  if (Object.keys(edits).length) await jobService.update({ query, payload: edits });
+
+  await enforceLimit(tenantId, "liveJobs", (session) =>
+    jobService.setStatus({ query, status: JOBS_STATUS_ENUMS.OPEN, session })
+  );
+
+  // the keyword job is what puts a newly live job into candidates' feeds
+  await enqueueJobKeywords(jobId);
+  return jobService.getOne({ query });
+};
+
 export const update = async ({ req }: ControllerParams) => {
   const abilityBuilder = new JobAbilityBuilder(req.session);
   const ability = abilityBuilder.getAbility();
@@ -365,10 +387,12 @@ export const update = async ({ req }: ControllerParams) => {
     publishing,
   });
 
-  const job = await jobService.update({
-    query: { _id: req.params.id },
-    payload: req.body,
-  });
+  const job = publishing
+    ? await publishJob(req.params.id, existingJob.tenantId, req.body)
+    : await jobService.update({
+        query: { _id: req.params.id },
+        payload: req.body,
+      });
 
   // Cancel any previously scheduled expiration for this job to avoid duplicate
   // tasks (e.g. an old endDate firing prematurely after the date is changed).
@@ -420,9 +444,12 @@ export const restore = async ({ req }: ControllerParams) => {
     throw new UnauthorizedException("You do not have permission to restore this job.");
   }
 
-  const job = await jobService.restore({
-    query: { _id: req.params.id },
-  });
+  const query = { _id: req.params.id };
+  // a restored live job counts against the plan again
+  const job =
+    existingJob.status === JOBS_STATUS_ENUMS.OPEN
+      ? await enforceLimit(existingJob.tenantId!, "liveJobs", (session) => jobService.restore({ query, session }))
+      : await jobService.restore({ query });
 
   return new ApiResponse({
     message: "Job restored successfully.",

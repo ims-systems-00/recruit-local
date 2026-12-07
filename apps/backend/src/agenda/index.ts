@@ -4,12 +4,14 @@ import { agenda } from "./config";
 import { defineExpireJob } from "./job/expire-job";
 import { defineDevAutoVerifyKycJob } from "./job/dev-auto-verify-kyc";
 import { definePurgeAgentConversationsJob, schedulePurgeAgentConversationsJob } from "./job/purge-agent-conversations";
+import { defineBillingGraceSweepJob, scheduleBillingGraceSweepJob } from "./job/billing-grace-sweep";
 
 export const setupAgenda = (app: Express) => {
   logger.info("Setting up Agenda", app.name);
 
   defineExpireJob();
   definePurgeAgentConversationsJob();
+  defineBillingGraceSweepJob();
 
   if (process.env.NODE_ENV === "development") {
     defineDevAutoVerifyKycJob();
@@ -25,6 +27,7 @@ export const setupAgenda = (app: Express) => {
       // Recurring jobs must be scheduled after start; `every` is idempotent on
       // the job name, so restarts do not stack up duplicates.
       await schedulePurgeAgentConversationsJob();
+      await scheduleBillingGraceSweepJob();
     })
     .catch((err) => {
       logger.error("Error starting Agenda", err);
