@@ -11,8 +11,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useCanManageBilling } from '@/services/billing';
+import { PaymentDueCardSkeleton } from '../components/upgrade-plan-skeletons';
 import UpgradePlanBreadcrumb from '../components/upgrade-plan-breadcrumb';
 import PaymentDueCard from '../components/payment-due-card';
 import QuantityStepper from '../components/quantity-stepper';
@@ -149,7 +149,7 @@ export default function CustomisePlanPage() {
 
           {/* Right Column: Payment Due Card */}
           <div className="lg:col-span-4 lg:sticky lg:top-6">
-            {isLoading && <Skeleton className="h-[320px] rounded-2xl" />}
+            {isLoading && <PaymentDueCardSkeleton />}
 
             {isError && (
               <p className="text-body-sm text-text-gray-tertiary">

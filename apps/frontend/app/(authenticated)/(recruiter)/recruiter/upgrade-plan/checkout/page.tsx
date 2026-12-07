@@ -6,7 +6,6 @@ import { CreditCard, FileText } from 'lucide-react';
 import type { CheckoutMethod } from '@rl/types';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
   formatPence,
   useCanManageBilling,
@@ -14,6 +13,7 @@ import {
   useStartCheckout,
 } from '@/services/billing';
 import UpgradePlanBreadcrumb from '../components/upgrade-plan-breadcrumb';
+import { CheckoutBodySkeleton } from '../components/upgrade-plan-skeletons';
 import { useSelectedPlan } from '../hooks/use-selected-plan';
 import { useUpgradePlan } from '../context/upgrade-plan-context';
 
@@ -78,7 +78,7 @@ export default function CheckoutPage() {
 
   const renderBody = () => {
     if (isPlanLoading || isQuoteLoading) {
-      return <Skeleton className="h-[320px] rounded-xl" />;
+      return <CheckoutBodySkeleton />;
     }
 
     if (isQuoteError || !quote) {

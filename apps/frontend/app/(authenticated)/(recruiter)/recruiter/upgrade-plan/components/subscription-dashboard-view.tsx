@@ -13,7 +13,6 @@ import {
 import type { Entitlements, InvoiceDto, SubscriptionDto } from '@rl/types';
 import { cn, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   DropdownMenu,
@@ -40,6 +39,7 @@ import {
 } from '@/services/billing';
 import UpgradePlanBreadcrumb from './upgrade-plan-breadcrumb';
 import CancelSubscriptionDialog from './cancel-subscription-dialog';
+import { InvoicesTableSkeleton } from './upgrade-plan-skeletons';
 import AddonsComingSoonCard from './addons-coming-soon-card';
 import BillingStatusBanner from './billing-status-banner';
 import PendingChangeBanner from './pending-change-banner';
@@ -113,7 +113,7 @@ function InvoicesTable({ canManage }: { canManage: boolean }) {
     currentPage * PAGE_SIZE,
   );
 
-  if (isLoading) return <Skeleton className="h-[320px] rounded-xl" />;
+  if (isLoading) return <InvoicesTableSkeleton />;
 
   if (isError) {
     return (
@@ -500,22 +500,6 @@ export default function SubscriptionDashboardView({
             <InvoicesTable canManage={canManage} />
           </TabsContent>
         </Tabs>
-
-        {/* Bottom Footer Links */}
-        <div className="flex items-center justify-end gap-spacing-xl pt-spacing-xs text-label-xs">
-          <Link
-            href="/recruiter/upgrade-plan/plans"
-            className="font-label-xs-strong! text-text-brand-primary hover:underline"
-          >
-            Learn More
-          </Link>
-          <Link
-            href="/recruiter/upgrade-plan/plans"
-            className="font-label-xs-strong! text-text-gray-primary hover:underline"
-          >
-            About Product and Features
-          </Link>
-        </div>
       </div>
 
       {/* 3-Step Cancel Subscription Dialog */}
