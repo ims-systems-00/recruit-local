@@ -67,9 +67,12 @@ export const jobInformationSchema = yup.object({
   workingDays: yup
     .number()
     .transform((value, originalValue) =>
-      originalValue === '' ? undefined : value,
+      originalValue === '' || originalValue === null ? undefined : value,
     )
     .typeError('Working days must be a number')
+    .integer('Working days must be a whole number')
+    .min(1, 'Working days must be at least 1')
+    .max(7, 'Working days must be at most 7')
     .optional(),
 
   weekends: yup
