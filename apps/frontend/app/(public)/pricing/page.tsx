@@ -7,6 +7,7 @@ import {
   useFeatureComparison,
   usePricing,
 } from '@/services/billing';
+import { useIsCandidate } from '@/services/user/user.client';
 import Banner from './sections/banner';
 import Benifits from './sections/benifits';
 import PricingCardItem from './sections/pricing-card-item';
@@ -42,6 +43,8 @@ function LoadError({ message }: { message: string }) {
 }
 
 export default function PricingPage() {
+  const { isCandidate, isLoading: isSessionLoading } = useIsCandidate();
+  const canChoosePlan = !isCandidate && !isSessionLoading;
   const { pricing, isLoading: isPricingLoading, isError: isPricingError } =
     usePricing();
   const {
@@ -88,7 +91,9 @@ export default function PricingPage() {
                   buttonText={
                     plan.purchasable ? `Choose ${plan.name}` : 'Coming soon'
                   }
-                  href={plan.purchasable ? UPGRADE_PLAN_HREF : null}
+                  href={
+                    plan.purchasable && canChoosePlan ? UPGRADE_PLAN_HREF : null
+                  }
                   contactSales={plan.contactSales}
                 />
               ))}

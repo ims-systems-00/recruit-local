@@ -5,6 +5,16 @@ import { getUserById } from './user.server';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { ACCOUNT_TYPE_ENUMS } from '@rl/types';
+
+/** Returns whether the active session belongs to a candidate account. */
+export function useIsCandidate() {
+  const { data: session, status } = useSession();
+  return {
+    isCandidate: session?.user?.type === ACCOUNT_TYPE_ENUMS.CANDIDATE,
+    isLoading: status === 'loading',
+  };
+}
 
 export function useRefreshSession() {
   const { data: session, update } = useSession();

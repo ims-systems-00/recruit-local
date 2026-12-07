@@ -39,6 +39,14 @@ const NEXT_CANDIDATE_ONBOARDING_VALUES_STEP: Record<string, string> = {
     ONBOARDING_STEP_ENUMS.NOTICE_BY_EMPLOYEE,
 };
 
+const isAllowedRedirect = (redirect: string, blockedPrefix: string) => {
+  if (!redirect.startsWith('/') || redirect.startsWith('//')) return false;
+  const pathname = redirect.split(/[?#]/)[0];
+  return (
+    pathname !== blockedPrefix && !pathname.startsWith(`${blockedPrefix}/`)
+  );
+};
+
 const getRedirectPath = ({
   user,
   tenant,
@@ -78,7 +86,7 @@ const getRedirectPath = ({
       }`;
     }
 
-    if (redirect) {
+    if (redirect && isAllowedRedirect(redirect, '/candidate')) {
       return redirect;
     }
 
@@ -110,7 +118,7 @@ const getRedirectPath = ({
       }`;
     }
 
-    if (redirect) {
+    if (redirect && isAllowedRedirect(redirect, '/recruiter')) {
       return redirect;
     }
 

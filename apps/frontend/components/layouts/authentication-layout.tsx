@@ -1,8 +1,11 @@
+'use client';
+
 import React from 'react';
 import Image from 'next/image';
 import NavLogo from '@/public/images/rl_black_logo.svg';
 import Link from 'next/link';
 import LogoutButton from './logout-button';
+import { useIsCandidate } from '@/services/user/user.client';
 
 const navItems = [
   {
@@ -32,6 +35,10 @@ export default function AuthenticationLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const { isCandidate } = useIsCandidate();
+  const visibleNavItems = isCandidate
+    ? navItems.filter((item) => item.href !== '/pricing')
+    : navItems;
   return (
     <div className=" min-h-screen flex flex-col justify-between gap-spacing-7xl">
       <div className=" space-y-spacing-10xl">
@@ -60,7 +67,7 @@ export default function AuthenticationLayout({
         <span className="text-body-sm text-text-gray-quaternary">
           © 2026 Recruit Local
         </span>
-        {navItems.map((item) => (
+        {visibleNavItems.map((item) => (
           <Link
             href={item.href}
             key={item.href}
