@@ -47,7 +47,7 @@ export function PlanLimitDialog({
           <AlertDialogDescription className="text-body-sm text-text-gray-tertiary">
             {message}
           </AlertDialogDescription>
-          {limit.limit > 0 && (
+          {limit.limit !== null && limit.limit > 0 && (
             <p className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
               {limit.used} of {limit.limit} {PLAN_LIMIT_LABELS[limit.key]}{' '}
               used
