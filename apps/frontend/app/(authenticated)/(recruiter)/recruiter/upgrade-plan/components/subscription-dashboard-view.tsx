@@ -13,7 +13,6 @@ import {
 import type { Entitlements, InvoiceDto, SubscriptionDto } from '@rl/types';
 import { cn, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   DropdownMenu,
@@ -40,11 +39,13 @@ import {
 } from '@/services/billing';
 import UpgradePlanBreadcrumb from './upgrade-plan-breadcrumb';
 import CancelSubscriptionDialog from './cancel-subscription-dialog';
+import { InvoicesTableSkeleton } from './upgrade-plan-skeletons';
 import AddonsComingSoonCard from './addons-coming-soon-card';
 import BillingStatusBanner from './billing-status-banner';
 import PendingChangeBanner from './pending-change-banner';
 import InvoiceDetailDialog from './invoice-detail-dialog';
 import InvoiceStatusBadge from './invoice-status-badge';
+import UsageTabView from './usage-tab-view';
 import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
 
 const PAGE_SIZE = 7;
@@ -113,7 +114,7 @@ function InvoicesTable({ canManage }: { canManage: boolean }) {
     currentPage * PAGE_SIZE,
   );
 
-  if (isLoading) return <Skeleton className="h-[320px] rounded-xl" />;
+  if (isLoading) return <InvoicesTableSkeleton />;
 
   if (isError) {
     return (
@@ -289,7 +290,7 @@ export default function SubscriptionDashboardView({
   const { keepSubscription, isPending: isKeeping } = useKeepSubscription();
   const { openBillingPortal, isPending: isOpeningPortal } = useBillingPortal();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'invoices'>(
+  const [activeTab, setActiveTab] = useState<'overview' | 'invoices' | 'usage'>(
     'overview',
   );
   const [cancelFlowOpen, setCancelFlowOpen] = useState(false);
@@ -343,11 +344,11 @@ export default function SubscriptionDashboardView({
         />
         <PendingChangeBanner subscription={subscription} />
 
-        {/* Tabs: Overview | Invoices */}
+        {/* Tabs: Overview | Invoices | Usage */}
         <Tabs
           value={activeTab}
           onValueChange={(val) =>
-            setActiveTab(val as 'overview' | 'invoices')
+            setActiveTab(val as 'overview' | 'invoices' | 'usage')
           }
           className="w-full gap-spacing-3xl"
         >
@@ -363,6 +364,12 @@ export default function SubscriptionDashboardView({
               className="px-spacing-2xl text-label-sm font-label-sm-strong! flex-0 rounded-lg data-[state=active]:shadow-xs data-[state=active]:bg-bg-white data-[state=active]:text-text-gray-primary text-text-gray-quaternary cursor-pointer"
             >
               Invoices
+            </TabsTrigger>
+            <TabsTrigger
+              value="usage"
+              className="px-spacing-2xl text-label-sm font-label-sm-strong! flex-0 rounded-lg data-[state=active]:shadow-xs data-[state=active]:bg-bg-white data-[state=active]:text-text-gray-primary text-text-gray-quaternary cursor-pointer"
+            >
+              Usage
             </TabsTrigger>
           </TabsList>
 
@@ -499,23 +506,12 @@ export default function SubscriptionDashboardView({
           <TabsContent value="invoices">
             <InvoicesTable canManage={canManage} />
           </TabsContent>
-        </Tabs>
 
-        {/* Bottom Footer Links */}
-        <div className="flex items-center justify-end gap-spacing-xl pt-spacing-xs text-label-xs">
-          <Link
-            href="/recruiter/upgrade-plan/plans"
-            className="font-label-xs-strong! text-text-brand-primary hover:underline"
-          >
-            Learn More
-          </Link>
-          <Link
-            href="/recruiter/upgrade-plan/plans"
-            className="font-label-xs-strong! text-text-gray-primary hover:underline"
-          >
-            About Product and Features
-          </Link>
-        </div>
+          {/* USAGE TAB */}
+          <TabsContent value="usage">
+            <UsageTabView subscription={subscription} />
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* 3-Step Cancel Subscription Dialog */}

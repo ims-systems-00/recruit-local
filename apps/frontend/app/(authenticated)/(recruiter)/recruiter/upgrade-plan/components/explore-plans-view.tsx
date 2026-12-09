@@ -23,7 +23,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Table,
@@ -43,6 +42,10 @@ import {
 import UpgradePlanBreadcrumb from './upgrade-plan-breadcrumb';
 import { FeatureCellRenderer } from './plan-feature-check';
 import PendingChangeBanner from './pending-change-banner';
+import {
+  ComparisonTableSkeleton,
+  PlanCardsSkeleton,
+} from './upgrade-plan-skeletons';
 import PlanChangeDialog, { PlanChangeTarget } from './plan-change-dialog';
 import { useUpgradePlan } from '../context/upgrade-plan-context';
 import { PLAN_ID_BY_TIER } from '../hooks/use-selected-plan';
@@ -241,13 +244,7 @@ export default function ExplorePlansView() {
           )}
         </div>
 
-        {isPricingLoading && (
-          <div className="grid grid-cols-1 gap-spacing-3xl md:grid-cols-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-[268px] rounded-2xl" />
-            ))}
-          </div>
-        )}
+        {isPricingLoading && <PlanCardsSkeleton />}
 
         {isPricingError && (
           <div className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-4xl flex flex-col items-center gap-spacing-xl text-center">
@@ -391,9 +388,7 @@ export default function ExplorePlansView() {
         )}
 
         {/* Features Comparison Table */}
-        {isComparisonLoading && (
-          <Skeleton className="h-[480px] rounded-xl" />
-        )}
+        {isComparisonLoading && <ComparisonTableSkeleton />}
 
         {isComparisonError && (
           <p className="text-body-sm text-text-gray-tertiary">

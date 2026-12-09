@@ -14,7 +14,6 @@ import Image from 'next/image';
 import NavLogo from '@/public/images/NavLogo.svg';
 import { cn } from '@/lib/utils';
 import { usePathname, useRouter } from 'next/navigation';
-import { useSession } from 'next-auth/react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,7 +25,7 @@ import {
 } from './ui/dropdown-menu';
 import { Button } from './ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
-import { useAuth } from '@/services/user/user.client';
+import { useAuth, useIsCandidate } from '@/services/user/user.client';
 import { ACCOUNT_TYPE_ENUMS } from '@rl/types';
 import { useLogout } from '@/services/auth/auth.client';
 
@@ -56,6 +55,13 @@ const navItems = [
 export default function MenuBar() {
   const pathname = usePathname();
   const { user } = useAuth();
+  const { isCandidate: isSessionCandidate } = useIsCandidate();
+  const isCandidate = user
+    ? user.type === ACCOUNT_TYPE_ENUMS.CANDIDATE
+    : isSessionCandidate;
+  const visibleNavItems = isCandidate
+    ? navItems.filter((item) => item.href !== '/pricing')
+    : navItems;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { logout } = useLogout();
@@ -109,7 +115,7 @@ export default function MenuBar() {
           </button>
         </div>
         <div className="hidden lg:flex lg:gap-x-spacing-3xl text-text-gray-quinary">
-          {navItems.map((item) => (
+          {visibleNavItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -200,7 +206,7 @@ export default function MenuBar() {
           <div>
             {/* Navigation */}
             <div className="pb-spacing-4xl flex flex-col gap-spacing-xl text-text-gray-quinary">
-              {navItems.map((item) => (
+              {visibleNavItems.map((item) => (
                 <SheetClose asChild key={item.href}>
                   <Link
                     href={item.href}

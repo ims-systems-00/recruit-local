@@ -1,8 +1,8 @@
 'use client';
 
 import React, { Suspense } from 'react';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useBillingOverview } from '@/services/billing';
+import { UpgradePlanOverviewSkeleton } from './components/upgrade-plan-skeletons';
 import ExplorePlansView from './components/explore-plans-view';
 import SubscriptionDashboardView from './components/subscription-dashboard-view';
 import CheckoutReturnNotice from './components/checkout-return-notice';
@@ -12,12 +12,7 @@ export default function UpgradePlanPage() {
 
   const renderView = () => {
     if (isLoading) {
-      return (
-        <div className="p-spacing-4xl max-w-[1360px] mx-auto space-y-spacing-3xl">
-          <Skeleton className="h-10 w-64 rounded-lg" />
-          <Skeleton className="h-[220px] rounded-2xl" />
-        </div>
-      );
+      return <UpgradePlanOverviewSkeleton />;
     }
     if (subscription) {
       return (

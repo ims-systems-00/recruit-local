@@ -15,7 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Skeleton } from '@/components/ui/skeleton';
 import { formatDate } from '@/lib/utils';
 import {
   formatPence,
@@ -23,6 +22,7 @@ import {
   useInvoices,
   usePlanChangePreview,
 } from '@/services/billing';
+import { PlanChangePreviewSkeleton } from './upgrade-plan-skeletons';
 
 export interface PlanChangeTarget {
   name: string;
@@ -187,7 +187,7 @@ export default function PlanChangeDialog({
   };
 
   const renderBody = () => {
-    if (isLoading) return <Skeleton className="h-[180px] rounded-xl" />;
+    if (isLoading) return <PlanChangePreviewSkeleton />;
 
     if (isError || !preview) {
       return (

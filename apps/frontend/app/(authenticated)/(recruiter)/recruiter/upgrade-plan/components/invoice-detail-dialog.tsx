@@ -11,10 +11,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Skeleton } from '@/components/ui/skeleton';
 import { formatDate } from '@/lib/utils';
 import { formatPence, useInvoice } from '@/services/billing';
 import InvoiceStatusBadge from './invoice-status-badge';
+import { InvoiceDetailSkeleton } from './upgrade-plan-skeletons';
 
 const capitalise = (value: string) =>
   value.charAt(0).toUpperCase() + value.slice(1);
@@ -244,7 +244,7 @@ export default function InvoiceDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {isLoading && <Skeleton className="h-[420px] rounded-xl" />}
+        {isLoading && <InvoiceDetailSkeleton />}
 
         {isError && (
           <p className="text-body-sm text-text-gray-tertiary">
