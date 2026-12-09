@@ -45,6 +45,7 @@ import BillingStatusBanner from './billing-status-banner';
 import PendingChangeBanner from './pending-change-banner';
 import InvoiceDetailDialog from './invoice-detail-dialog';
 import InvoiceStatusBadge from './invoice-status-badge';
+import UsageTabView from './usage-tab-view';
 import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
 
 const PAGE_SIZE = 7;
@@ -289,7 +290,7 @@ export default function SubscriptionDashboardView({
   const { keepSubscription, isPending: isKeeping } = useKeepSubscription();
   const { openBillingPortal, isPending: isOpeningPortal } = useBillingPortal();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'invoices'>(
+  const [activeTab, setActiveTab] = useState<'overview' | 'invoices' | 'usage'>(
     'overview',
   );
   const [cancelFlowOpen, setCancelFlowOpen] = useState(false);
@@ -343,11 +344,11 @@ export default function SubscriptionDashboardView({
         />
         <PendingChangeBanner subscription={subscription} />
 
-        {/* Tabs: Overview | Invoices */}
+        {/* Tabs: Overview | Invoices | Usage */}
         <Tabs
           value={activeTab}
           onValueChange={(val) =>
-            setActiveTab(val as 'overview' | 'invoices')
+            setActiveTab(val as 'overview' | 'invoices' | 'usage')
           }
           className="w-full gap-spacing-3xl"
         >
@@ -363,6 +364,12 @@ export default function SubscriptionDashboardView({
               className="px-spacing-2xl text-label-sm font-label-sm-strong! flex-0 rounded-lg data-[state=active]:shadow-xs data-[state=active]:bg-bg-white data-[state=active]:text-text-gray-primary text-text-gray-quaternary cursor-pointer"
             >
               Invoices
+            </TabsTrigger>
+            <TabsTrigger
+              value="usage"
+              className="px-spacing-2xl text-label-sm font-label-sm-strong! flex-0 rounded-lg data-[state=active]:shadow-xs data-[state=active]:bg-bg-white data-[state=active]:text-text-gray-primary text-text-gray-quaternary cursor-pointer"
+            >
+              Usage
             </TabsTrigger>
           </TabsList>
 
@@ -498,6 +505,11 @@ export default function SubscriptionDashboardView({
           {/* INVOICES TAB */}
           <TabsContent value="invoices">
             <InvoicesTable canManage={canManage} />
+          </TabsContent>
+
+          {/* USAGE TAB */}
+          <TabsContent value="usage">
+            <UsageTabView subscription={subscription} />
           </TabsContent>
         </Tabs>
       </div>
