@@ -40,6 +40,7 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { ACCOUNT_TYPE_ENUMS } from '@rl/types';
 import { useSession } from 'next-auth/react';
+import { useBillingOverview } from '@/services/billing';
 
 const recruiterNavMain = [
   {
@@ -112,6 +113,23 @@ const footerNavs = [
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: session } = useSession();
   const user = session?.user;
+  const isEmployer =
+    user?.type === ACCOUNT_TYPE_ENUMS.EMPLOYER && !!user?.tenantId;
+  const {
+    subscription,
+    entitlements,
+    isLoading: isPlanLoading,
+  } = useBillingOverview(isEmployer);
+
+  const planLabel = !isEmployer
+    ? 'Free Plan'
+    : isPlanLoading
+      ? ''
+      : subscription
+        ? `${subscription.name} Plan`
+        : entitlements?.singlePassEndsAt
+          ? 'Single'
+          : 'Free Plan';
 
   const { state, isMobile, toggleSidebar } = useSidebar();
   const isIconCollapsed = state === 'collapsed' && !isMobile;
@@ -158,7 +176,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   Recruit Local
                 </span>
                 <span className="truncate text-label-xs text-text-gray-tertiary">
-                  Free Plan
+                  {planLabel}
                 </span>
               </div>
             </Link>
