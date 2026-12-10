@@ -41,6 +41,7 @@ import {
   useInvoices,
   usePricing,
 } from '@/services/billing';
+import { useCreateJob } from '@/services/jobs/jobs.client';
 import UpgradePlanBreadcrumb from './upgrade-plan-breadcrumb';
 import { FeatureCellRenderer } from './plan-feature-check';
 import PendingChangeBanner from './pending-change-banner';
@@ -137,6 +138,7 @@ export default function ExplorePlansView() {
   const showSingleAdvert =
     !isOverviewLoading && !isOverviewError && !subscription;
   const singlePassEndsAt = entitlements?.singlePassEndsAt ?? null;
+  const { onSubmit: createJob, isLoading: isCreatingJob } = useCreateJob();
   // tenants on a plan see invoices on their dashboard instead
   const { invoices } = useInvoices(showSingleAdvert);
 
@@ -406,7 +408,8 @@ export default function ExplorePlansView() {
                   )}
                   <Button
                     type="button"
-                    onClick={() => router.push('/recruiter/form')}
+                    disabled={isCreatingJob}
+                    onClick={() => createJob({ title: 'Untitled Title' })}
                     className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-3xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
                   >
                     Post Job
