@@ -6,7 +6,7 @@ import { ArrowRight } from 'lucide-react';
 import type { Entitlements, SubscriptionDto } from '@rl/types';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import {
   formatPence,
   useBillingPortal,
@@ -21,6 +21,7 @@ import AddonsComingSoonCard from './addons-coming-soon-card';
 import BillingStatusBanner from './billing-status-banner';
 import PendingChangeBanner from './pending-change-banner';
 import InvoicesTable from './invoices-table';
+import DashboardTabsList from './dashboard-tabs-list';
 import UsageTabView from './usage-tab-view';
 import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
 
@@ -103,26 +104,13 @@ export default function SubscriptionDashboardView({
           }
           className="w-full gap-spacing-3xl"
         >
-          <TabsList className="bg-bg-gray-soft-secondary border border-border-gray-secondary h-11 p-1 rounded-xl w-fit justify-start">
-            <TabsTrigger
-              value="overview"
-              className="px-spacing-2xl text-label-sm font-label-sm-strong! flex-0 rounded-lg data-[state=active]:shadow-xs data-[state=active]:bg-bg-white data-[state=active]:text-text-gray-primary text-text-gray-quaternary cursor-pointer"
-            >
-              Overview
-            </TabsTrigger>
-            <TabsTrigger
-              value="invoices"
-              className="px-spacing-2xl text-label-sm font-label-sm-strong! flex-0 rounded-lg data-[state=active]:shadow-xs data-[state=active]:bg-bg-white data-[state=active]:text-text-gray-primary text-text-gray-quaternary cursor-pointer"
-            >
-              Invoices
-            </TabsTrigger>
-            <TabsTrigger
-              value="usage"
-              className="px-spacing-2xl text-label-sm font-label-sm-strong! flex-0 rounded-lg data-[state=active]:shadow-xs data-[state=active]:bg-bg-white data-[state=active]:text-text-gray-primary text-text-gray-quaternary cursor-pointer"
-            >
-              Usage
-            </TabsTrigger>
-          </TabsList>
+          <DashboardTabsList
+            tabs={[
+              { value: 'overview', label: 'Overview' },
+              { value: 'invoices', label: 'Invoices' },
+              { value: 'usage', label: 'Usage' },
+            ]}
+          />
 
           {/* OVERVIEW TAB */}
           <TabsContent value="overview" className="space-y-spacing-3xl">
