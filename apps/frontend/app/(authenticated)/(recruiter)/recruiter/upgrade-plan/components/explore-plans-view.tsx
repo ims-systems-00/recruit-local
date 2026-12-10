@@ -34,6 +34,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
+  formatPence,
   planPriceDisplay,
   useBillingOverview,
   useCanManageBilling,
@@ -43,6 +44,7 @@ import {
 import UpgradePlanBreadcrumb from './upgrade-plan-breadcrumb';
 import { FeatureCellRenderer } from './plan-feature-check';
 import PendingChangeBanner from './pending-change-banner';
+import CurrentPlanRow, { planBadgeClass } from './current-plan-row';
 import PlanChangeDialog, { PlanChangeTarget } from './plan-change-dialog';
 import { useUpgradePlan } from '../context/upgrade-plan-context';
 import { PLAN_ID_BY_TIER } from '../hooks/use-selected-plan';
@@ -63,9 +65,6 @@ interface PlanCard {
   contactSales: boolean;
   purchasable: boolean;
 }
-
-const badgeClass =
-  'inline-flex items-center rounded-md px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong!';
 
 function toPlanCards(pricing: PricingResponseDto): PlanCard[] {
   return pricing.plans.map((plan) => ({
@@ -96,7 +95,11 @@ export default function ExplorePlansView() {
     isLoading: isComparisonLoading,
     isError: isComparisonError,
   } = useFeatureComparison();
-  const { subscription } = useBillingOverview();
+  const {
+    subscription,
+    isLoading: isOverviewLoading,
+    isError: isOverviewError,
+  } = useBillingOverview();
   const [contactOpen, setContactOpen] = useState(false);
   const [switchPlanTarget, setSwitchPlanTarget] =
     useState<PlanChangeTarget | null>(null);
@@ -123,6 +126,9 @@ export default function ExplorePlansView() {
   const currentCard = subscription
     ? cards.find((card) => card.tier === subscription.tier) || null
     : null;
+  const singleAdvert = pricing?.singleAdvert ?? null;
+  const showSingleAdvert =
+    !isOverviewLoading && !isOverviewError && !subscription;
 
   const handleSelectPlan = (card: PlanCard) => {
     if (subscription) {
@@ -249,6 +255,8 @@ export default function ExplorePlansView() {
           </div>
         )}
 
+        {isPricingLoading && <Skeleton className="h-[112px] rounded-2xl" />}
+
         {isPricingError && (
           <div className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-4xl flex flex-col items-center gap-spacing-xl text-center">
             <p className="text-body-sm text-text-gray-tertiary">
@@ -295,7 +303,7 @@ export default function ExplorePlansView() {
                       {card.mostPopular && (
                         <span
                           className={cn(
-                            badgeClass,
+                            planBadgeClass,
                             'gap-spacing-2xs whitespace-nowrap border border-others-brand-light bg-others-brand-brand-zero',
                           )}
                         >
@@ -343,42 +351,13 @@ export default function ExplorePlansView() {
 
         {subscription && <PendingChangeBanner subscription={subscription} />}
 
-        {/* Full-Width Bottom Banner (shown only when the tenant has a plan) */}
         {subscription && (
-          <div className="rounded-2xl border border-border-gray-secondary bg-bg-white px-spacing-4xl py-spacing-3xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-spacing-2xl">
-            <div className="space-y-spacing-2xs">
-              <div className="flex items-center gap-spacing-sm flex-wrap">
-                <h3 className="text-label-md font-label-md-strong! text-text-gray-primary">
-                  Your current plan: {subscription.name}
-                </h3>
-                <span
-                  className={cn(
-                    badgeClass,
-                    'bg-bg-success-soft-primary border border-border-success/20 text-text-success',
-                  )}
-                >
-                  Current
-                </span>
-              </div>
-              {currentCard?.description && (
-                <p className="text-label-xs text-text-gray-tertiary">
-                  {currentCard.description}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between sm:justify-end gap-spacing-3xl shrink-0">
-              {currentCard?.price && (
-                <div className="flex items-baseline gap-spacing-xs">
-                  <span className="text-heading-sm font-heading-sm-strong! text-text-gray-primary">
-                    {currentCard.price}
-                  </span>
-                  <span className="text-label-xs text-text-gray-quaternary">
-                    {currentCard.priceUnit}
-                  </span>
-                </div>
-              )}
-
+          <CurrentPlanRow
+            title={`Your current plan: ${subscription.name}`}
+            description={currentCard?.description}
+            price={currentCard?.price}
+            priceUnit={currentCard?.priceUnit}
+            action={
               <Button
                 type="button"
                 onClick={() => router.push('/recruiter/upgrade-plan')}
@@ -386,8 +365,29 @@ export default function ExplorePlansView() {
               >
                 View Plan
               </Button>
-            </div>
-          </div>
+            }
+          />
+        )}
+
+        {showSingleAdvert && singleAdvert && (
+          <CurrentPlanRow
+            title={`Just hiring once? ${singleAdvert.name}`}
+            description={singleAdvert.description}
+            price={formatPence(singleAdvert.price.netAmount, {
+              currency: pricing?.currency,
+            })}
+            priceUnit="Per Advert"
+            action={
+              <Button
+                type="button"
+                disabled={!singleAdvert.purchasable}
+                onClick={() => router.push('/recruiter/form')}
+                className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-3xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
+              >
+                {singleAdvert.purchasable ? 'Post Job' : 'Coming soon'}
+              </Button>
+            }
+          />
         )}
 
         {/* Features Comparison Table */}
