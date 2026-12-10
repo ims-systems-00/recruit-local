@@ -129,9 +129,10 @@ describe("pricing", () => {
   });
 
   describe("getFeatureComparison", () => {
-    it("lists every feature in order with Bronze, Silver and Gold columns", async () => {
+    it("lists every feature in order with Single, Bronze, Silver and Gold columns", async () => {
       const { tiers, features } = await getFeatureComparison();
       expect(tiers).toEqual([
+        { tier: PLAN_TIER.PAYG, name: "Single" },
         { tier: PLAN_TIER.BRONZE, name: "Bronze" },
         { tier: PLAN_TIER.SILVER, name: "Silver" },
         { tier: PLAN_TIER.GOLD, name: "Gold" },
@@ -140,12 +141,14 @@ describe("pricing", () => {
       expect(features).toHaveLength(17);
     });
 
-    it("has no Single column", async () => {
-      const { features } = await getFeatureComparison();
-      for (const feature of features) expect(feature.plans).not.toHaveProperty(PLAN_TIER.PAYG);
-    });
-
     it.each([
+      ["live_jobs", PLAN_TIER.PAYG, { included: true, value: "1/30 days" }],
+      ["team_users", PLAN_TIER.PAYG, { included: true, value: "1" }],
+      ["core_hiring", PLAN_TIER.PAYG, { included: true, value: null }],
+      ["culture_matching", PLAN_TIER.PAYG, { included: false, value: null }],
+      ["ai_assessments", PLAN_TIER.PAYG, { included: false, value: "0" }],
+      ["recruitment_analytics", PLAN_TIER.PAYG, { included: true, value: "Basic" }],
+      ["hr_advice", PLAN_TIER.PAYG, { included: false, value: "Paid" }],
       ["live_jobs", PLAN_TIER.GOLD, { included: true, value: "30" }],
       ["ai_assessments", PLAN_TIER.GOLD, { included: true, value: "2000" }],
       ["ai_screening", PLAN_TIER.BRONZE, { included: true, value: "Basic" }],

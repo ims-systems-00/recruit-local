@@ -76,7 +76,7 @@ export function CurrentPlanRowSkeleton() {
 }
 
 export function ComparisonTableSkeleton({
-  columns = 3,
+  columns = 4,
   rows = 6,
 }: {
   columns?: number;
