@@ -35,8 +35,9 @@ const LIMITS: Partial<Record<PlanLimitKey, LimitDefinition>> = {
       Job.countDocuments({ tenantId, status: JOBS_STATUS_ENUMS.OPEN, "deleteMarker.status": false }).session(
         session ?? null
       ),
-    // Single adverts aren't on sale yet, so no plan means no live vacancies
-    limit: ({ tier, limits }) => (tier === PLAN_TIER.PAYG ? 0 : limits.liveJobs),
+    // no plan means no live vacancies unless a Single pass is running
+    limit: ({ tier, limits, singlePassEndsAt }) =>
+      tier === PLAN_TIER.PAYG && !singlePassEndsAt ? 0 : limits.liveJobs,
   },
 };
 
@@ -50,14 +51,19 @@ const definitionOf = (key: PlanLimitKey) => {
 
 const limitMessage = (
   { label, freeUp }: LimitDefinition,
-  { access, tier, subscribedTier }: Entitlements,
+  { access, tier, subscribedTier, singlePassEndsAt }: Entitlements,
   limit: number,
   used: number
 ) => {
   if (access === ENTITLEMENT_ACCESS.BLOCKED && subscribedTier) {
     return `Your ${TIER_DISPLAY_NAMES[subscribedTier]} plan is paused because a payment failed. Update your payment method to add more ${label}.`;
   }
-  if (tier === PLAN_TIER.PAYG) return `You need a plan to have ${label}. Choose one on the Upgrade Plan page.`;
+  if (tier === PLAN_TIER.PAYG && singlePassEndsAt) {
+    return `Your Single pass allows ${limit} live vacancy at a time. Close your live vacancy or choose a plan first.`;
+  }
+  if (tier === PLAN_TIER.PAYG) {
+    return `You need a plan or a Single pass to have ${label}. Buy one on the Upgrade Plan page.`;
+  }
   return `Your ${TIER_DISPLAY_NAMES[tier]} plan allows ${limit} ${label} and you have ${used}. Upgrade your plan or ${freeUp} first.`;
 };
 

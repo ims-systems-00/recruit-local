@@ -322,7 +322,7 @@ describe("plan changes", () => {
       await expect(change(BILLING_PRICE_CODE.GOLD_ANNUAL)).rejects.toMatchObject({ httpStatusCode: 404 });
     });
 
-    it("refuses a product that isn't on sale", async () => {
+    it("refuses the Single pass as a plan", async () => {
       await subscribe(BILLING_PRICE_CODE.BRONZE_ANNUAL);
       await expect(previewPlanChange(tenant(), BILLING_PRICE_CODE.ADVERT, deps())).rejects.toMatchObject({
         httpStatusCode: 400,

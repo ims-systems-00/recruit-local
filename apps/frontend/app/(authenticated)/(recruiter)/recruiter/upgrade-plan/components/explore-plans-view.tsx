@@ -11,7 +11,7 @@ import {
   PLAN_TIER,
   PricingResponseDto,
 } from '@rl/types';
-import { cn } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -38,6 +38,7 @@ import {
   useBillingOverview,
   useCanManageBilling,
   useFeatureComparison,
+  useInvoices,
   usePricing,
 } from '@/services/billing';
 import UpgradePlanBreadcrumb from './upgrade-plan-breadcrumb';
@@ -50,6 +51,7 @@ import {
   PlanCardsSkeleton,
 } from './upgrade-plan-skeletons';
 import PlanChangeDialog, { PlanChangeTarget } from './plan-change-dialog';
+import InvoicesTable from './invoices-table';
 import { useUpgradePlan } from '../context/upgrade-plan-context';
 import { PLAN_ID_BY_TIER } from '../hooks/use-selected-plan';
 import {
@@ -101,6 +103,7 @@ export default function ExplorePlansView() {
   } = useFeatureComparison();
   const {
     subscription,
+    entitlements,
     isLoading: isOverviewLoading,
     isError: isOverviewError,
   } = useBillingOverview();
@@ -133,6 +136,14 @@ export default function ExplorePlansView() {
   const singleAdvert = pricing?.singleAdvert ?? null;
   const showSingleAdvert =
     !isOverviewLoading && !isOverviewError && !subscription;
+  const singlePassEndsAt = entitlements?.singlePassEndsAt ?? null;
+  // tenants on a plan see invoices on their dashboard instead
+  const { invoices } = useInvoices(showSingleAdvert);
+
+  const handleBuySinglePass = () => {
+    setSelectedPlanId('single');
+    router.push('/recruiter/upgrade-plan/review');
+  };
 
   const handleSelectPlan = (card: PlanCard) => {
     if (subscription) {
@@ -371,19 +382,46 @@ export default function ExplorePlansView() {
           <CurrentPlanRow
             title={`Just hiring once? ${singleAdvert.name}`}
             description={singleAdvert.description}
+            note={
+              singlePassEndsAt
+                ? `Active until ${formatDate(singlePassEndsAt)}. One live job at a time.`
+                : `+ ${pricing?.tax.displayName ?? 'VAT'} · One live job at a time for 30 days`
+            }
             price={formatPence(singleAdvert.price.netAmount, {
               currency: pricing?.currency,
             })}
             priceUnit="Per Advert"
             action={
-              <Button
-                type="button"
-                disabled={!singleAdvert.purchasable}
-                onClick={() => router.push('/recruiter/form')}
-                className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-3xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
-              >
-                {singleAdvert.purchasable ? 'Post Job' : 'Coming soon'}
-              </Button>
+              singlePassEndsAt ? (
+                <div className="flex items-center gap-spacing-lg">
+                  {canManage && singleAdvert.purchasable && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleBuySinglePass}
+                      className="h-10 rounded-lg border-border-gray-primary text-text-gray-secondary text-label-sm font-label-sm-strong! px-spacing-2xl cursor-pointer"
+                    >
+                      Add 30 days
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    onClick={() => router.push('/recruiter/form')}
+                    className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-3xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
+                  >
+                    Post Job
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  disabled={!singleAdvert.purchasable || !canManage}
+                  onClick={handleBuySinglePass}
+                  className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-3xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
+                >
+                  {singleAdvert.purchasable ? 'Buy Single' : 'Coming soon'}
+                </Button>
+              )
             }
           />
         )}
@@ -440,6 +478,15 @@ export default function ExplorePlansView() {
                 ))}
               </TableBody>
             </Table>
+          </div>
+        )}
+
+        {showSingleAdvert && invoices.length > 0 && (
+          <div className="space-y-spacing-xl">
+            <h2 className="text-label-lg font-label-lg-strong! text-text-gray-primary">
+              Invoices
+            </h2>
+            <InvoicesTable canManage={canManage} />
           </div>
         )}
       </div>

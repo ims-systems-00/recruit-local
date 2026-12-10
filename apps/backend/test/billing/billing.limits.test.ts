@@ -10,6 +10,7 @@ import {
   SUBSCRIPTION_STATUS,
 } from "@rl/types";
 import { useTestDb } from "../helpers/db";
+import { BillingAccount } from "../../src/models/billing-account.model";
 import { BillingLimitGuard } from "../../src/models/billing-limit-guard.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
 import { Job } from "../../src/models/job.model";
@@ -50,6 +51,9 @@ const addJobs = (tenantId: Types.ObjectId, status: JOBS_STATUS_ENUMS, count: num
       deleteMarker: { status: deleted, deletedAt: null },
     }))
   );
+
+const buySinglePass = (tenantId: Types.ObjectId, endsAt = new Date(NOW.getTime() + 10 * DAY)) =>
+  BillingAccount.create({ tenantId, singlePassEndsAt: endsAt });
 
 const openJobs = (tenantId: Types.ObjectId) => Job.countDocuments({ tenantId, status: JOBS_STATUS_ENUMS.OPEN });
 
@@ -173,12 +177,55 @@ describe("enforceLimit", () => {
     expect(await Job.countDocuments({ tenantId, status: JOBS_STATUS_ENUMS.OPEN, "deleteMarker.status": false })).toBe(3);
   });
 
-  it("asks a tenant with no plan to choose one", async () => {
+  it("asks a tenant with no plan to buy one", async () => {
     const tenantId = new Types.ObjectId();
     const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
 
     await expect(publish(tenantId, insertedIds[0])).rejects.toMatchObject({
-      message: "You need a plan to have live vacancies. Choose one on the Upgrade Plan page.",
+      message: "You need a plan or a Single pass to have live vacancies. Buy one on the Upgrade Plan page.",
+      errorData: { key: "liveJobs", tier: PLAN_TIER.PAYG, used: 0, limit: 0 },
+    });
+  });
+
+  it("lets a Single pass have one live vacancy", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+    const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
+
+    await publish(tenantId, insertedIds[0]);
+
+    expect(await openJobs(tenantId)).toBe(1);
+  });
+
+  it("refuses a second live vacancy on a Single pass", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+    await addJobs(tenantId, JOBS_STATUS_ENUMS.OPEN, 1);
+    const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
+
+    await expect(publish(tenantId, insertedIds[0])).rejects.toMatchObject({
+      message: "Your Single pass allows 1 live vacancy at a time. Close your live vacancy or choose a plan first.",
+      errorData: { key: "liveJobs", tier: PLAN_TIER.PAYG, used: 1, limit: 1 },
+    });
+  });
+
+  it("lets a new vacancy go live after the Single pass's one is closed", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+    await addJobs(tenantId, JOBS_STATUS_ENUMS.CLOSED, 1);
+    const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
+
+    await publish(tenantId, insertedIds[0]);
+
+    expect(await openJobs(tenantId)).toBe(1);
+  });
+
+  it("refuses once the Single pass has ended", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId, NOW);
+    const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
+
+    await expect(publish(tenantId, insertedIds[0])).rejects.toMatchObject({
       errorData: { key: "liveJobs", tier: PLAN_TIER.PAYG, used: 0, limit: 0 },
     });
   });
@@ -237,5 +284,12 @@ describe("getUsage", () => {
 
   it("gives a tenant with no plan no room", async () => {
     expect(await getUsage(new Types.ObjectId(), { now: NOW })).toEqual({ liveJobs: { used: 0, limit: 0 } });
+  });
+
+  it("gives a Single pass room for one", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+
+    expect(await getUsage(tenantId, { now: NOW })).toEqual({ liveJobs: { used: 0, limit: 1 } });
   });
 });

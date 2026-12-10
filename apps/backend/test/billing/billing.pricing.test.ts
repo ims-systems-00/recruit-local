@@ -94,13 +94,13 @@ describe("pricing", () => {
       expect(keyFeature(bronze, "careers_page").included).toBe(false);
     });
 
-    it("shows the single advert as coming soon and not buyable", async () => {
+    it("offers the single advert for sale", async () => {
       const { singleAdvert } = await getPricing();
       expect(singleAdvert).toMatchObject({
         name: "Single",
         description: "For one-time hiring. No subscription, pay per advert.",
-        status: FEATURE_STATUS.COMING_SOON,
-        purchasable: false,
+        status: FEATURE_STATUS.LIVE,
+        purchasable: true,
         price: { netAmount: 4900, taxAmount: 980, grossAmount: 5880 },
       });
     });

@@ -94,6 +94,8 @@ export interface Entitlements {
   subscribedTier: PLAN_TIER | null;
   access: ENTITLEMENT_ACCESS;
   graceEndsAt: string | null;
+  /** End of the Single pass while one is running and no plan is paid for; null otherwise. */
+  singlePassEndsAt: string | null;
   limits: PlanLimits;
   /** Keys of live features the tier includes. Coming-soon features never appear here. */
   features: string[];
@@ -191,7 +193,10 @@ export interface CheckoutQuoteDto {
   /** True when Stripe Tax works out the final VAT from the billing address. */
   taxIsEstimate: boolean;
   startsAt: string;
-  renewsAt: string;
+  /** Null for a one-off Single pass, which never renews. */
+  renewsAt: string | null;
+  /** Where the Single pass will end once paid; null for plans. */
+  passEndsAt: string | null;
   minimumTermMonths: number;
   commitmentEndAt: string | null;
   terms: { version: string | null; url: string | null };
@@ -212,6 +217,8 @@ export interface CheckoutStatusDto {
   priceCode: BILLING_PRICE_CODE;
   /** Null until the webhook has recorded the subscription. */
   subscription: { status: SUBSCRIPTION_STATUS; tier: PLAN_TIER; currentPeriodEnd: string | null } | null;
+  /** For a Single checkout: where the pass runs to, once the payment is in. */
+  passEndsAt: string | null;
 }
 
 /** The tenant's plan as the billing page shows it. Dates ISO. */

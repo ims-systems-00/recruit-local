@@ -7,6 +7,7 @@ export const planBadgeClass =
 interface CurrentPlanRowProps {
   title: React.ReactNode;
   description?: string | null;
+  note?: string | null;
   price?: string | null;
   priceUnit?: string;
   action: React.ReactNode;
@@ -15,6 +16,7 @@ interface CurrentPlanRowProps {
 export default function CurrentPlanRow({
   title,
   description,
+  note,
   price,
   priceUnit,
   action,
@@ -37,6 +39,9 @@ export default function CurrentPlanRow({
         </div>
         {description && (
           <p className="text-label-xs text-text-gray-tertiary">{description}</p>
+        )}
+        {note && (
+          <p className="text-label-xs text-text-gray-quaternary">{note}</p>
         )}
       </div>
 

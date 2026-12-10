@@ -5,6 +5,7 @@ import {
   BILLING_INTERVAL,
   BILLING_PRICE_CODE,
   BILLING_PRODUCT_CODE,
+  CATALOGUE_PRICE_STATUS,
   CHECKOUT_STATUS,
   ISession,
   PLAN_TIER,
@@ -35,6 +36,7 @@ import { checkoutBodySchema } from "../../src/v1/modules/billing/billing.validat
 
 const NOW = new Date("2026-12-15T10:00:00Z");
 const ONE_YEAR_LATER = "2027-12-15T10:00:00.000Z";
+const THIRTY_DAYS_LATER = "2027-01-14T10:00:00.000Z";
 const TERMS = "2026-12-01";
 const ENV_KEYS = [
   "STRIPE_TAX_MODE",
@@ -104,6 +106,7 @@ describe("checkout", () => {
         taxIsEstimate: true,
         startsAt: NOW.toISOString(),
         renewsAt: ONE_YEAR_LATER,
+        passEndsAt: null,
         minimumTermMonths: 12,
         commitmentEndAt: ONE_YEAR_LATER,
         terms: { version: TERMS, url: "https://recruitlocal.test/terms" },
@@ -122,7 +125,32 @@ describe("checkout", () => {
     });
 
     it("refuses a price that isn't on sale", async () => {
-      await expect(getQuote(BILLING_PRICE_CODE.ADVERT)).rejects.toMatchObject({ httpStatusCode: 400 });
+      await CataloguePrice.updateOne(
+        { priceCode: BILLING_PRICE_CODE.BRONZE_ANNUAL },
+        { $set: { status: CATALOGUE_PRICE_STATUS.DRAFT } }
+      );
+      await expect(getQuote(BILLING_PRICE_CODE.BRONZE_ANNUAL)).rejects.toMatchObject({ httpStatusCode: 400 });
+    });
+
+    it("summarises a Single pass as a one-off 30 days", async () => {
+      const quote = await getQuote(BILLING_PRICE_CODE.ADVERT, { now: NOW, tenantId: tenantId.toString() });
+      expect(quote).toMatchObject({
+        tier: PLAN_TIER.PAYG,
+        name: "Single",
+        interval: BILLING_INTERVAL.ONE_OFF,
+        netAmount: 4900,
+        grossAmount: 5880,
+        renewsAt: null,
+        passEndsAt: THIRTY_DAYS_LATER,
+        minimumTermMonths: 0,
+        commitmentEndAt: null,
+      });
+    });
+
+    it("adds the 30 days to a Single pass that's still running", async () => {
+      await BillingAccount.create({ tenantId, singlePassEndsAt: new Date("2026-12-20T10:00:00Z") });
+      const quote = await getQuote(BILLING_PRICE_CODE.ADVERT, { now: NOW, tenantId: tenantId.toString() });
+      expect(quote.passEndsAt).toBe("2027-01-19T10:00:00.000Z");
     });
   });
 
@@ -225,6 +253,55 @@ describe("checkout", () => {
       });
     });
 
+    it("sells a Single pass as a one-off card payment with an invoice", async () => {
+      await checkout(input({ priceCode: BILLING_PRICE_CODE.ADVERT }));
+
+      const stripeSession = onlySession();
+      expect(stripeSession).toMatchObject({
+        mode: "payment",
+        allowed_payment_method_types: ["card"],
+        invoice_creation: { enabled: true, invoice_data: { metadata: { priceCode: "RL-AD-30" } } },
+        payment_intent_data: { metadata: { tenantId: tenantId.toString(), priceCode: "RL-AD-30" } },
+        metadata: { priceCode: "RL-AD-30" },
+      });
+      expect(stripeSession.subscription_data).toBeUndefined();
+      expect(await BillingCheckout.findOne({ stripeSessionId: stripeSession.id }).lean()).toMatchObject({
+        status: CHECKOUT_STATUS.OPEN,
+        priceCode: BILLING_PRICE_CODE.ADVERT,
+      });
+    });
+
+    it("keeps a Single pass on card even when Bacs is on", async () => {
+      process.env.STRIPE_ENABLE_BACS = "true";
+      await checkout(input({ priceCode: BILLING_PRICE_CODE.ADVERT }));
+      expect(onlySession().allowed_payment_method_types).toEqual(["card"]);
+    });
+
+    it("refuses to bill a Single pass by invoice", async () => {
+      await expect(
+        checkout(input({ priceCode: BILLING_PRICE_CODE.ADVERT, paymentMethod: "invoice" }))
+      ).rejects.toMatchObject({ httpStatusCode: 400 });
+      expect(fake.calls).not.toContain("customers.create");
+    });
+
+    it("refuses a Single pass to a tenant that has a plan", async () => {
+      await BillingSubscription.create({
+        tenantId,
+        tier: PLAN_TIER.BRONZE,
+        productCode: BILLING_PRODUCT_CODE.BRONZE,
+        priceCode: BILLING_PRICE_CODE.BRONZE_ANNUAL,
+        priceVersion: 1,
+        interval: BILLING_INTERVAL.YEAR,
+        status: SUBSCRIPTION_STATUS.ACTIVE,
+        stripeSubscriptionId: "sub_existing",
+        stripeCustomerId: "cus_existing",
+      });
+      await expect(checkout(input({ priceCode: BILLING_PRICE_CODE.ADVERT }))).rejects.toMatchObject({
+        httpStatusCode: 409,
+        message: "Your organisation already has a plan, so it doesn't need a Single pass.",
+      });
+    });
+
     it("refuses a tenant that already has a plan", async () => {
       await BillingSubscription.create({
         tenantId,
@@ -288,7 +365,12 @@ describe("checkout", () => {
     it("reports an open checkout with no subscription yet", async () => {
       const { sessionId } = await checkout();
       const status = await getCheckoutStatus(tenantId.toString(), sessionId!);
-      expect(status).toEqual({ status: CHECKOUT_STATUS.OPEN, priceCode: "RL-SI-A", subscription: null });
+      expect(status).toEqual({
+        status: CHECKOUT_STATUS.OPEN,
+        priceCode: "RL-SI-A",
+        subscription: null,
+        passEndsAt: null,
+      });
     });
 
     it("lets a tenant member check it", async () => {

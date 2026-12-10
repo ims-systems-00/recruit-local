@@ -7,6 +7,10 @@ export interface IBillingAccountInput {
   stripeCustomerId?: string | null;
   // TODO(TBD-13): who approves invoice/bank-transfer billing, and how
   invoiceBillingApproved?: boolean;
+  /** End of the bought Single pass; each purchase adds 30 days. */
+  singlePassEndsAt?: Date | null;
+  /** When the sweep closed jobs for the pass that ended; cleared when the pass is extended. */
+  singlePassClosedAt?: Date | null;
 }
 
 export interface IBillingAccountDoc extends IBillingAccountInput, IBaseDoc {}
@@ -18,6 +22,8 @@ const billingAccountSchema = new Schema<IBillingAccountDoc>(
     tenantId: { type: Schema.Types.ObjectId, ref: modelNames.TENANT, required: true },
     stripeCustomerId: { type: String, default: null },
     invoiceBillingApproved: { type: Boolean, default: false },
+    singlePassEndsAt: { type: Date, default: null },
+    singlePassClosedAt: { type: Date, default: null },
   },
   { timestamps: true, toJSON: { virtuals: true } }
 );

@@ -1,4 +1,4 @@
-export type PlanId = 'bronze' | 'silver' | 'gold';
+export type PlanId = 'bronze' | 'silver' | 'gold' | 'single';
 
 export interface AddonItem {
   id: string;

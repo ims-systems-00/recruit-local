@@ -14,6 +14,8 @@ export interface IBillingCheckoutInput {
   status: CHECKOUT_STATUS;
   /** Checkout session id, or the subscription id when billed by invoice. */
   stripeSessionId: string;
+  /** Where this purchase took the Single pass; set once, when it's paid. */
+  passEndsAt?: Date | null;
 }
 
 export interface IBillingCheckoutDoc extends IBillingCheckoutInput, IBaseDoc {}
@@ -32,6 +34,7 @@ const billingCheckoutSchema = new Schema<IBillingCheckoutDoc>(
     termsAcceptedAt: { type: Date, required: true },
     status: { type: String, enum: Object.values(CHECKOUT_STATUS), required: true, default: CHECKOUT_STATUS.OPEN },
     stripeSessionId: { type: String, required: true },
+    passEndsAt: { type: Date, default: null },
   },
   { timestamps: true, toJSON: { virtuals: true } }
 );

@@ -83,6 +83,9 @@ function useInvalidatePlan() {
         queryClient.invalidateQueries({ queryKey: billingKeys.overview() }),
         queryClient.invalidateQueries({ queryKey: billingKeys.invoices() }),
         queryClient.invalidateQueries({ queryKey: billingKeys.usage() }),
+        queryClient.invalidateQueries({
+          queryKey: [...billingKeys.all, 'quote'],
+        }),
       ]),
     [queryClient],
   );
@@ -236,6 +239,7 @@ const LIVE_STATUSES = [
 const isCheckoutSettled = (checkout?: CheckoutStatusDto) =>
   !!checkout &&
   (checkout.status === CHECKOUT_STATUS.EXPIRED ||
+    !!checkout.passEndsAt ||
     (!!checkout.subscription &&
       LIVE_STATUSES.includes(checkout.subscription.status)));
 

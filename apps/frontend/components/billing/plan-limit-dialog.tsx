@@ -2,7 +2,7 @@
 import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { Gauge, X } from 'lucide-react';
-import type { PlanLimitErrorData } from '@rl/types';
+import { PLAN_TIER, type PlanLimitErrorData } from '@rl/types';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -42,7 +42,9 @@ export function PlanLimitDialog({
             <Gauge className="text-others-brand-dark" />
           </div>
           <AlertDialogTitle className="text-label-lg font-label-lg-strong! text-text-gray-primary">
-            Upgrade your plan to continue
+            {limit.tier === PLAN_TIER.PAYG && limit.limit === 0
+              ? 'Choose a plan or buy a Single pass'
+              : 'Upgrade your plan to continue'}
           </AlertDialogTitle>
           <AlertDialogDescription className="text-body-sm text-text-gray-tertiary">
             {message}
