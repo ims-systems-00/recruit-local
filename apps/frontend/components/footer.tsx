@@ -1,3 +1,5 @@
+'use client';
+
 import Image from 'next/image';
 import React from 'react';
 import Logo from '@/public/images/RlLogo.svg';
@@ -7,8 +9,10 @@ import FacebookIcon from '@/public/images/facebook.svg';
 import LinkedinIcon from '@/public/images/linkedin.svg';
 import Link from 'next/link';
 import { Mail } from 'lucide-react';
+import { useIsCandidate } from '@/services/user/user.client';
 
 export default function Footer() {
+  const { isCandidate } = useIsCandidate();
   return (
     <footer className="py-spacing-10xl  bg-bg-brand-solid-alt text-white">
       <div className=" max-w-[1280px] mx-auto space-y-spacing-4xl px-spacing-5xl">
@@ -48,12 +52,14 @@ export default function Footer() {
                   >
                     Find Jobs
                   </Link>
-                  <Link
-                    href="/pricing"
-                    className="text-label-md text-text-gray-quinary"
-                  >
-                    Pricing
-                  </Link>
+                  {!isCandidate && (
+                    <Link
+                      href="/pricing"
+                      className="text-label-md text-text-gray-quinary"
+                    >
+                      Pricing
+                    </Link>
+                  )}
                   <Link
                     href="/contact"
                     className="text-label-md text-text-gray-quinary"

@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Skeleton } from '@/components/ui/skeleton';
 import { formatDate } from '@/lib/utils';
 import {
   formatPence,
@@ -13,6 +12,10 @@ import {
 } from '@/services/billing';
 import UpgradePlanBreadcrumb from '../components/upgrade-plan-breadcrumb';
 import PaymentDueCard from '../components/payment-due-card';
+import {
+  PaymentDueCardSkeleton,
+  ReviewSummaryCardsSkeleton,
+} from '../components/upgrade-plan-skeletons';
 import { useSelectedPlan } from '../hooks/use-selected-plan';
 import { useUpgradePlan } from '../context/upgrade-plan-context';
 
@@ -92,7 +95,7 @@ export default function ReviewOrderSummaryPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-spacing-4xl items-start">
           {/* Left Column: Breakdown Cards */}
           <div className="lg:col-span-8 space-y-spacing-3xl">
-            {isLoading && <Skeleton className="h-[160px] rounded-2xl" />}
+            {isLoading && <ReviewSummaryCardsSkeleton />}
 
             {quote && (
               <div className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-3xl shadow-xs space-y-spacing-xl">
@@ -186,6 +189,7 @@ export default function ReviewOrderSummaryPage() {
 
           {/* Right Column: Payment Due Card */}
           <div className="lg:col-span-4 lg:sticky lg:top-6">
+            {isPlanLoading && !plan && <PaymentDueCardSkeleton showSecondary />}
             {plan && (
               <PaymentDueCard
                 plan={plan}

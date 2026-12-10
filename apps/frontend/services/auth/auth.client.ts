@@ -75,7 +75,9 @@ export function useLogin() {
       markLoginWelcome();
       const redirect = searchParams.get('redirect');
       if (redirect) {
-        router.push(`/system-preparation?redirect=${redirect}`);
+        router.push(
+          `/system-preparation?redirect=${encodeURIComponent(redirect)}`,
+        );
       } else {
         router.push('/system-preparation');
       }

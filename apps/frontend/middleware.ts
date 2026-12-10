@@ -139,6 +139,16 @@ function route(
   }
 
   if (
+    token?.user?.type === ACCOUNT_TYPE_ENUMS.CANDIDATE &&
+    url.pathname.startsWith('/recruiter/upgrade-plan')
+  ) {
+    const fallback = token.user.jobProfileId
+      ? `/candidate/profile/${token.user.jobProfileId}`
+      : '/system-preparation';
+    return NextResponse.redirect(new URL(fallback, request.url));
+  }
+
+  if (
     !token &&
     (url.pathname.startsWith('/recruiter') ||
       url.pathname.startsWith('/candidate'))
