@@ -96,6 +96,8 @@ export interface Entitlements {
   graceEndsAt: string | null;
   /** End of the Single pass while one is running and no plan is paid for; null otherwise. */
   singlePassEndsAt: string | null;
+  /** Start of this month's allowances, on the plan's start day each month. Null without a paid plan. */
+  usagePeriodStart: string | null;
   limits: PlanLimits;
   /** Keys of live features the tier includes. Coming-soon features never appear here. */
   features: string[];

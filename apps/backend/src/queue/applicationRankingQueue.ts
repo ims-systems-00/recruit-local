@@ -5,6 +5,8 @@ import { rankApplication } from "../v1/modules/application/ranking/ranking.servi
 
 export interface ApplicationRankingData {
   applicationId: string;
+  /** Take it from the tenant's monthly AI assessments. Missing on jobs queued before the limit existed. */
+  charge?: boolean;
 }
 
 /**
@@ -19,12 +21,16 @@ export interface ApplicationRankingData {
  */
 export const applicationRankingQueue = new ReusableQueue<ApplicationRankingData>(
   "application-ranking-queue",
-  (job: BullJob<ApplicationRankingData>) => rankApplication(job.data.applicationId, { seedRank: true })
+  (job: BullJob<ApplicationRankingData>) =>
+    rankApplication(job.data.applicationId, { seedRank: true, charge: job.data.charge ?? false })
 );
 
 /** Fire-and-forget: score one application. Ignores invalid ids. */
-export const enqueueApplicationRanking = (applicationId: unknown): Promise<unknown> => {
+export const enqueueApplicationRanking = (
+  applicationId: unknown,
+  { charge }: { charge: boolean }
+): Promise<unknown> => {
   const id = String(applicationId ?? "");
   if (!Types.ObjectId.isValid(id)) return Promise.resolve();
-  return applicationRankingQueue.addJob("application-ranking", { applicationId: id });
+  return applicationRankingQueue.addJob("application-ranking", { applicationId: id, charge });
 };

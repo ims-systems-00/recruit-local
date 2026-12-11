@@ -8,7 +8,7 @@ import { jobProfilePlugin, JobProfileInput } from "./plugins/jobProfile.plugin";
 import { boardablePlugin, IBoardableInput, IBoardableModel } from "./plugins/boardable.plugin";
 import { tenantDataPlugin, TenantInput, ITenantDoc, ITenantModel } from "./plugins/tenant-data.plugin";
 import { automaticReferencePlugin, IAutomaticReferenceDoc } from "./plugins/automatic-reference.plugin";
-import { APPLICATION_MATCH_PART_ENUMS, VALUE_TYPE_ENUM } from "@rl/types";
+import { APPLICATION_ASSESSMENT_STATUS_ENUMS, APPLICATION_MATCH_PART_ENUMS, VALUE_TYPE_ENUM } from "@rl/types";
 
 export interface IApplicationAnswer {
   queryId: Types.ObjectId;
@@ -85,6 +85,8 @@ export interface ApplicationInput extends JobProfileInput, IBoardableInput, Tena
    * clients — not in `ALL_APPLICATION_FIELDS`.
    */
   rankingVersion?: number;
+  // set when ranking was skipped, server-only for now
+  assessmentStatus?: APPLICATION_ASSESSMENT_STATUS_ENUMS;
 }
 
 export interface IApplicationDoc
@@ -183,6 +185,7 @@ const applicationSchema = new Schema<IApplicationDoc>(
     matchBreakdown: { type: [matchPartSchema], default: undefined },
     mustHaves: { type: mustHavesSchema, default: undefined },
     rankingVersion: { type: Number },
+    assessmentStatus: { type: String, enum: Object.values(APPLICATION_ASSESSMENT_STATUS_ENUMS) },
   },
   {
     timestamps: true,

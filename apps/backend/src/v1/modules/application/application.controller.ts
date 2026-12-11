@@ -207,7 +207,7 @@ export const create = async ({ req }: ControllerParams) => {
   // application back by id, and inside the transaction it would find nothing.
   // Never fails the request — the application is already saved, and an
   // unscored one is merely unranked.
-  await enqueueApplicationRanking(applicationId).catch((err: unknown) =>
+  await enqueueApplicationRanking(applicationId, { charge: true }).catch((err: unknown) =>
     logger.error(`Failed to enqueue ranking for application ${String(applicationId)}: ${String(err)}`)
   );
 

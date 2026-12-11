@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { ENTITLEMENT_ACCESS, Entitlements, PLAN_TIER, SUBSCRIPTION_STATUS } from "@rl/types";
 import { BillingSubscription, IBillingSubscriptionDoc } from "../../../models/billing-subscription.model";
 import { PLAN_LIMITS } from "./billing.config";
+import { monthlyPeriodStart } from "./billing.utils";
 import { liveFeatureKeys } from "./feature.service";
 import { getPassEndsAt } from "./single-pass.service";
 
@@ -50,6 +51,8 @@ export const getEntitlements = async (tenantId: string | Types.ObjectId, now = n
   const paying = access === ENTITLEMENT_ACCESS.ACTIVE || access === ENTITLEMENT_ACCESS.GRACE;
   const tier = paying ? subscription!.tier : PLAN_TIER.PAYG;
   const singlePassEndsAt = !paying && passEndsAt && passEndsAt > now ? passEndsAt.toISOString() : null;
+  // createdAt only covers a plan that hasn't synced its period yet
+  const periodAnchor = paying ? (subscription!.currentPeriodStart ?? subscription!.createdAt) : null;
 
   return {
     tier,
@@ -57,6 +60,7 @@ export const getEntitlements = async (tenantId: string | Types.ObjectId, now = n
     access,
     graceEndsAt: subscription?.graceEndsAt?.toISOString() ?? null,
     singlePassEndsAt,
+    usagePeriodStart: periodAnchor ? monthlyPeriodStart(periodAnchor, now).toISOString() : null,
     limits: PLAN_LIMITS[tier],
     features: await liveFeatureKeys(tier),
   };

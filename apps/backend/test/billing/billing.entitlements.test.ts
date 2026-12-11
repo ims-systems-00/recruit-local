@@ -56,6 +56,7 @@ describe("getEntitlements", () => {
       access: ENTITLEMENT_ACCESS.PAYG,
       graceEndsAt: null,
       singlePassEndsAt: null,
+      usagePeriodStart: null,
       limits: PLAN_LIMITS[PLAN_TIER.PAYG],
       features: [],
     });
@@ -90,6 +91,28 @@ describe("getEntitlements", () => {
     const result = await getEntitlements(tenantId, NOW);
 
     expect(result).toMatchObject({ tier: PLAN_TIER.SILVER, singlePassEndsAt: null });
+  });
+
+  it("starts this month's allowances on the plan's start day", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, { currentPeriodStart: new Date("2026-11-14T08:00:00Z") });
+
+    const result = await getEntitlements(tenantId, NOW);
+
+    expect(result.usagePeriodStart).toBe("2027-02-14T08:00:00.000Z");
+  });
+
+  it("has no allowance month once the plan is blocked", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, {
+      status: SUBSCRIPTION_STATUS.PAST_DUE,
+      currentPeriodStart: new Date("2026-11-14T08:00:00Z"),
+      graceEndsAt: new Date(NOW.getTime() - DAY),
+    });
+
+    const result = await getEntitlements(tenantId, NOW);
+
+    expect(result).toMatchObject({ access: ENTITLEMENT_ACCESS.BLOCKED, usagePeriodStart: null });
   });
 
   it("lists only live features the tier includes", async () => {

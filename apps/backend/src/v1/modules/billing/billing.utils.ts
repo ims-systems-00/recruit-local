@@ -6,6 +6,16 @@ export const addMonths = (date: Date, months: number) => moment.utc(date).add(mo
 
 export const addDays = (date: Date, days: number) => moment.utc(date).add(days, "days").toDate();
 
+/** Start of the monthly allowance that holds now, on the anchor's day each month (31st falls back to month end). */
+export const monthlyPeriodStart = (anchor: Date, now: Date) => {
+  if (now <= anchor) return anchor;
+  const from = moment.utc(anchor);
+  const to = moment.utc(now);
+  const months = (to.year() - from.year()) * 12 + (to.month() - from.month());
+  const start = addMonths(anchor, months);
+  return start > now ? addMonths(anchor, months - 1) : start;
+};
+
 /** Months in one billing period; 0 for one-off prices. */
 export const periodMonths = (interval: BILLING_INTERVAL) => (interval === BILLING_INTERVAL.YEAR ? 12 : 0);
 
