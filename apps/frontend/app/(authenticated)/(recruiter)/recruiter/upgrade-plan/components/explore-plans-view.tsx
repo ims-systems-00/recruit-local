@@ -86,7 +86,11 @@ function toPlanCards(pricing: PricingResponseDto): PlanCard[] {
   }));
 }
 
-export default function ExplorePlansView() {
+export default function ExplorePlansView({
+  showInvoices = true,
+}: {
+  showInvoices?: boolean;
+}) {
   const router = useRouter();
   const { setSelectedPlanId } = useUpgradePlan();
   const canManage = useCanManageBilling();
@@ -140,7 +144,8 @@ export default function ExplorePlansView() {
   const singlePassEndsAt = entitlements?.singlePassEndsAt ?? null;
   const { onSubmit: createJob, isLoading: isCreatingJob } = useCreateJob();
   // tenants on a plan see invoices on their dashboard instead
-  const { invoices } = useInvoices(showSingleAdvert);
+  const listInvoices = showInvoices && showSingleAdvert;
+  const { invoices } = useInvoices(listInvoices);
 
   const handleBuySinglePass = () => {
     setSelectedPlanId('single');
@@ -484,7 +489,7 @@ export default function ExplorePlansView() {
           </div>
         )}
 
-        {showSingleAdvert && invoices.length > 0 && (
+        {listInvoices && invoices.length > 0 && (
           <div className="space-y-spacing-xl">
             <h2 className="text-label-lg font-label-lg-strong! text-text-gray-primary">
               Invoices
