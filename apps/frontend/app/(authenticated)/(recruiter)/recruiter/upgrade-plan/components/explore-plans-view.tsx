@@ -6,11 +6,7 @@ import { useForm, Resolver } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Flame, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  BILLING_PRICE_CODE,
-  PLAN_TIER,
-  PricingResponseDto,
-} from '@rl/types';
+import { BILLING_PRICE_CODE, PLAN_TIER, PricingResponseDto } from '@rl/types';
 import { cn, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
