@@ -135,7 +135,7 @@ const seedApplicants = async () => {
             session,
           });
         });
-        await enqueueApplicationRanking(applicationId).catch((err: unknown) =>
+        await enqueueApplicationRanking(applicationId, { charge: false }).catch((err: unknown) =>
           logger.error(`Failed to enqueue ranking for ${String(applicationId)}: ${String(err)}`)
         );
         applied++;

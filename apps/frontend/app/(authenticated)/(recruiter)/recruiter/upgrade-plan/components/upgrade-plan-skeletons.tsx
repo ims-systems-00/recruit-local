@@ -53,8 +53,30 @@ export function PlanCardsSkeleton({ count = 3 }: { count?: number }) {
   );
 }
 
+export function CurrentPlanRowSkeleton() {
+  return (
+    <div className="rounded-2xl border border-border-gray-secondary bg-bg-white px-spacing-4xl py-spacing-3xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-spacing-2xl">
+      <div className="space-y-spacing-2xs">
+        <div className="flex items-center gap-spacing-sm">
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="h-5 w-16 rounded-md" />
+        </div>
+        <Skeleton className="h-3.5 w-72 max-w-full" />
+      </div>
+
+      <div className="flex items-center justify-between sm:justify-end gap-spacing-3xl shrink-0">
+        <div className="flex items-baseline gap-spacing-xs">
+          <Skeleton className="h-7 w-16" />
+          <Skeleton className="h-3.5 w-16" />
+        </div>
+        <Skeleton className="h-10 w-28 rounded-lg" />
+      </div>
+    </div>
+  );
+}
+
 export function ComparisonTableSkeleton({
-  columns = 3,
+  columns = 4,
   rows = 6,
 }: {
   columns?: number;

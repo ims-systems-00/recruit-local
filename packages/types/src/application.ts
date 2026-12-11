@@ -85,6 +85,12 @@ export enum APPLICATION_MATCH_PART_ENUMS {
   EXPERIENCE = 'experience',
 }
 
+/** Why an application has no AI assessment. Absent once it is assessed. */
+export enum APPLICATION_ASSESSMENT_STATUS_ENUMS {
+  /** The tenant had used its monthly AI assessments when the application came in. */
+  LIMIT_REACHED = 'limit_reached',
+}
+
 /** One of the job's values, and whether the candidate matched it. */
 export interface ApplicationValueMatchDto {
   /** The value's catalogue id. */

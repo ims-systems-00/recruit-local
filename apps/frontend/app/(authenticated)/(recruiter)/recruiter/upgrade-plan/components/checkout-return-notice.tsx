@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { CHECKOUT_STATUS, SUBSCRIPTION_STATUS } from '@rl/types';
+import { formatDate } from '@/lib/utils';
 import { useCheckoutStatus } from '@/services/billing';
 
 const UPGRADE_PLAN_PATH = '/recruiter/upgrade-plan';
@@ -35,6 +36,10 @@ export default function CheckoutReturnNotice() {
 
     if (checkout?.status === CHECKOUT_STATUS.EXPIRED) {
       toast.error('This checkout expired before it was paid. Please try again.');
+    } else if (checkout?.passEndsAt) {
+      toast.success(
+        `Your Single pass is active until ${formatDate(checkout.passEndsAt)}. You can post your job now.`,
+      );
     } else if (
       checkout?.subscription?.status === SUBSCRIPTION_STATUS.INCOMPLETE
     ) {

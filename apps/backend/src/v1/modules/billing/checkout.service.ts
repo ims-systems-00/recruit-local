@@ -7,6 +7,7 @@ import {
   CheckoutQuoteDto,
   CheckoutResultDto,
   CheckoutStatusDto,
+  PLAN_TIER,
 } from "@rl/types";
 import { getStripe } from "../../../.config/stripe";
 import {
@@ -32,6 +33,7 @@ import { addMonths, periodMonths } from "./billing.utils";
 import { isBillingVerified } from "./billing.access";
 import { ensureStripeCustomer } from "./customer.service";
 import { findTaxRate, usesTaxRate } from "./stripe-setup.service";
+import { getPassEndsAt, nextPassEnd } from "./single-pass.service";
 
 export interface StartCheckoutInput {
   priceCode: BILLING_PRICE_CODE;
@@ -51,24 +53,35 @@ interface Deps {
   now?: Date;
 }
 
+const isSinglePass = (priceCode: BILLING_PRICE_CODE) => priceCode === BILLING_PRICE_CODE.ADVERT;
+
+const findSellablePrice = async (priceCode: BILLING_PRICE_CODE) => {
+  const price = await CataloguePrice.findOne({ priceCode, status: CATALOGUE_PRICE_STATUS.ACTIVE }).lean();
+  if (!price?.stripePriceId) throw new BadRequestException(`${priceCode} isn't on sale.`);
+  return price as typeof price & { stripePriceId: string };
+};
+
 /** The active, synced version of a plan price. Anything else can't be bought. */
 export const getSellablePrice = async (priceCode: BILLING_PRICE_CODE) => {
-  const price = await CataloguePrice.findOne({ priceCode, status: CATALOGUE_PRICE_STATUS.ACTIVE }).lean();
-  if (!price?.stripePriceId || !price.tier) throw new BadRequestException(`${priceCode} isn't on sale.`);
-  return price as typeof price & { stripePriceId: string; tier: NonNullable<typeof price.tier> };
+  const price = await findSellablePrice(priceCode);
+  if (!price.tier) throw new BadRequestException(`${priceCode} isn't on sale.`);
+  return price as typeof price & { tier: NonNullable<typeof price.tier> };
 };
 
 export const getQuote = async (
   priceCode: BILLING_PRICE_CODE,
-  { now = new Date() }: Deps = {}
+  { now = new Date(), tenantId }: { now?: Date; tenantId?: string } = {}
 ): Promise<CheckoutQuoteDto> => {
-  const price = await getSellablePrice(priceCode);
+  const singlePass = isSinglePass(priceCode);
+  const price = singlePass ? await findSellablePrice(priceCode) : await getSellablePrice(priceCode);
+  const tier = price.tier ?? PLAN_TIER.PAYG;
   const { netAmount, taxAmount, grossAmount, taxPercentage } = calculateTax(price.unitAmount);
   const { termsVersion, termsUrl } = getCheckoutConfig();
+  const passEndsAt = singlePass ? nextPassEnd(tenantId ? await getPassEndsAt(tenantId) : null, now) : null;
 
   return {
-    tier: price.tier,
-    name: TIER_DISPLAY_NAMES[price.tier],
+    tier,
+    name: TIER_DISPLAY_NAMES[tier],
     priceCode: price.priceCode,
     priceVersion: price.version,
     interval: price.interval,
@@ -79,7 +92,8 @@ export const getQuote = async (
     taxPercentage,
     taxIsEstimate: getTaxMode() !== TAX_MODE.TAX_RATE,
     startsAt: now.toISOString(),
-    renewsAt: addMonths(now, periodMonths(price.interval)).toISOString(),
+    renewsAt: singlePass ? null : addMonths(now, periodMonths(price.interval)).toISOString(),
+    passEndsAt: passEndsAt?.toISOString() ?? null,
     minimumTermMonths: price.minimumTermMonths,
     commitmentEndAt: price.minimumTermMonths ? addMonths(now, price.minimumTermMonths).toISOString() : null,
     terms: { version: termsVersion, url: termsUrl },
@@ -130,10 +144,18 @@ export const startCheckout = async (
 
   const config = getCheckoutConfig();
   const termsVersion = assertTermsAccepted(input.acceptTerms, input.termsVersion);
-  const price = await getSellablePrice(input.priceCode);
+  const singlePass = isSinglePass(input.priceCode);
+  const price = singlePass ? await findSellablePrice(input.priceCode) : await getSellablePrice(input.priceCode);
 
   if (await BillingSubscription.exists({ tenantId, status: { $in: LIVE_SUBSCRIPTION_STATUSES } })) {
-    throw new ConflictException("Your organisation already has a plan. Change it from the billing page instead.");
+    throw new ConflictException(
+      singlePass
+        ? "Your organisation already has a plan, so it doesn't need a Single pass."
+        : "Your organisation already has a plan. Change it from the billing page instead."
+    );
+  }
+  if (singlePass && input.paymentMethod === "invoice") {
+    throw new BadRequestException("A Single pass is paid by card.");
   }
 
   const account = (await ensureStripeCustomer(stripe, tenantId, userId))!;
@@ -178,21 +200,34 @@ export const startCheckout = async (
 
   await expireOpenCheckouts(stripe, tenantId);
 
-  const checkout = await stripe.checkout.sessions.create({
-    mode: "subscription",
+  const shared = {
     customer,
     client_reference_id: tenantId,
     line_items: [{ price: price.stripePriceId, quantity: 1, ...taxRates }],
-    allowed_payment_method_types: config.bacsEnabled ? ["card", "bacs_debit"] : ["card"],
-    billing_address_collection: "required",
-    customer_update: { address: "auto", name: "auto" },
+    billing_address_collection: "required" as const,
+    customer_update: { address: "auto" as const, name: "auto" as const },
     tax_id_collection: { enabled: true },
     ...automaticTax,
-    subscription_data: { metadata },
     metadata,
     success_url: withSessionId(config.successUrl),
     cancel_url: config.cancelUrl,
-  });
+  };
+  const checkout = await stripe.checkout.sessions.create(
+    singlePass
+      ? {
+          ...shared,
+          mode: "payment",
+          allowed_payment_method_types: ["card"],
+          invoice_creation: { enabled: true, invoice_data: { metadata } },
+          payment_intent_data: { metadata },
+        }
+      : {
+          ...shared,
+          mode: "subscription",
+          allowed_payment_method_types: config.bacsEnabled ? ["card", "bacs_debit"] : ["card"],
+          subscription_data: { metadata },
+        }
+  );
 
   await BillingCheckout.create({ ...record, status: CHECKOUT_STATUS.OPEN, stripeSessionId: checkout.id });
   return { method: "checkout", url: checkout.url, sessionId: checkout.id, subscriptionId: null };
@@ -213,5 +248,6 @@ export const getCheckoutStatus = async (tenantId: string, sessionId: string): Pr
           currentPeriodEnd: subscription.currentPeriodEnd?.toISOString() ?? null,
         }
       : null,
+    passEndsAt: checkout.passEndsAt?.toISOString() ?? null,
   };
 };

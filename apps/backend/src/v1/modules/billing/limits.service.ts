@@ -8,6 +8,7 @@ import {
   PlanUsageDto,
 } from "@rl/types";
 import { BillingLimitGuard } from "../../../models/billing-limit-guard.model";
+import { BillingUsage } from "../../../models/billing-usage.model";
 import { Job } from "../../../models/job.model";
 import { TIER_DISPLAY_NAMES } from "./billing.config";
 import { PlanLimitException } from "./billing.errors";
@@ -21,9 +22,11 @@ interface LimitDefinition {
   label: string;
   /** What makes room without upgrading: "close a live vacancy". */
   freeUp: string;
-  count: (tenantId: TenantId, session?: ClientSession) => Promise<number>;
+  count: (tenantId: TenantId, entitlements: Entitlements, session?: ClientSession) => Promise<number>;
   /** The cap that applies right now. Null = no cap. */
   limit: (entitlements: Entitlements) => number | null;
+  /** What to say when there's no paid plan. */
+  noPlanMessage: (entitlements: Entitlements, limit: number) => string;
 }
 
 // add a limit here, then wrap its write in enforceLimit
@@ -31,12 +34,34 @@ const LIMITS: Partial<Record<PlanLimitKey, LimitDefinition>> = {
   liveJobs: {
     label: "live vacancies",
     freeUp: "close a live vacancy",
-    count: (tenantId, session) =>
+    count: (tenantId, _entitlements, session) =>
       Job.countDocuments({ tenantId, status: JOBS_STATUS_ENUMS.OPEN, "deleteMarker.status": false }).session(
         session ?? null
       ),
-    // Single adverts aren't on sale yet, so no plan means no live vacancies
-    limit: ({ tier, limits }) => (tier === PLAN_TIER.PAYG ? 0 : limits.liveJobs),
+    // no plan means no live vacancies unless a Single pass is running
+    limit: ({ tier, limits, singlePassEndsAt }) =>
+      tier === PLAN_TIER.PAYG && !singlePassEndsAt ? 0 : limits.liveJobs,
+    noPlanMessage: ({ singlePassEndsAt }, limit) =>
+      singlePassEndsAt
+        ? `Your Single pass allows ${limit} live vacancy at a time. Close your live vacancy or choose a plan first.`
+        : "You need a plan or a Single pass to have live vacancies. Buy one on the Upgrade Plan page.",
+  },
+  aiAssessmentsPerMonth: {
+    label: "AI assessments this month",
+    freeUp: "wait for next month's allowance",
+    // no paid plan means no period and nothing to count
+    count: async (tenantId, { usagePeriodStart }, session) => {
+      if (!usagePeriodStart) return 0;
+      return BillingUsage.countDocuments({
+        tenantId,
+        key: "aiAssessmentsPerMonth",
+        usedAt: { $gte: new Date(usagePeriodStart) },
+      })
+        .session(session ?? null)
+        .exec();
+    },
+    limit: ({ limits }) => limits.aiAssessmentsPerMonth,
+    noPlanMessage: () => "AI assessments come with a paid plan. Choose one on the Upgrade Plan page.",
   },
 };
 
@@ -49,15 +74,16 @@ const definitionOf = (key: PlanLimitKey) => {
 };
 
 const limitMessage = (
-  { label, freeUp }: LimitDefinition,
-  { access, tier, subscribedTier }: Entitlements,
+  { label, freeUp, noPlanMessage }: LimitDefinition,
+  entitlements: Entitlements,
   limit: number,
   used: number
 ) => {
+  const { access, tier, subscribedTier } = entitlements;
   if (access === ENTITLEMENT_ACCESS.BLOCKED && subscribedTier) {
     return `Your ${TIER_DISPLAY_NAMES[subscribedTier]} plan is paused because a payment failed. Update your payment method to add more ${label}.`;
   }
-  if (tier === PLAN_TIER.PAYG) return `You need a plan to have ${label}. Choose one on the Upgrade Plan page.`;
+  if (tier === PLAN_TIER.PAYG) return noPlanMessage(entitlements, limit);
   return `Your ${TIER_DISPLAY_NAMES[tier]} plan allows ${limit} ${label} and you have ${used}. Upgrade your plan or ${freeUp} first.`;
 };
 
@@ -89,7 +115,7 @@ export const enforceLimit = async <T>(
 
   return withLimitGuard(tenantId, key, async (session) => {
     if (limit !== null) {
-      const used = await definition.count(tenantId, session);
+      const used = await definition.count(tenantId, entitlements, session);
       if (used + adding > limit) {
         throw new PlanLimitException(limitMessage(definition, entitlements, limit, used), {
           key,
@@ -109,7 +135,10 @@ export const getUsage = async (tenantId: TenantId, { now = new Date() }: { now?:
   const entries = await Promise.all(
     ENFORCED_KEYS.map(async (key) => {
       const definition = definitionOf(key);
-      return [key, { used: await definition.count(tenantId), limit: definition.limit(entitlements) }] as const;
+      return [
+        key,
+        { used: await definition.count(tenantId, entitlements), limit: definition.limit(entitlements) },
+      ] as const;
     })
   );
   return Object.fromEntries(entries);

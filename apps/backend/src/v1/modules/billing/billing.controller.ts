@@ -45,12 +45,12 @@ export const updateFeature = async ({ req }: ControllerParams) => {
 };
 
 export const checkoutQuote = async ({ req }: ControllerParams) => {
-  requireBillingTenant(req.session);
+  const tenantId = requireBillingTenant(req.session);
 
   return new ApiResponse({
     message: "Checkout summary.",
     statusCode: StatusCodes.OK,
-    data: await checkoutService.getQuote(req.body.priceCode),
+    data: await checkoutService.getQuote(req.body.priceCode, { tenantId }),
     fieldName: "quote",
   });
 };

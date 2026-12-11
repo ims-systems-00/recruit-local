@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CreditCard, FileText } from 'lucide-react';
 import type { CheckoutMethod } from '@rl/types';
-import { cn } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   formatPence,
@@ -41,8 +41,13 @@ export default function CheckoutPage() {
   const router = useRouter();
   const canManage = useCanManageBilling();
   const { acceptedTermsVersion } = useUpgradePlan();
-  const { plan, currency, taxName, isLoading: isPlanLoading } =
-    useSelectedPlan();
+  const {
+    plan,
+    isSinglePass,
+    currency,
+    taxName,
+    isLoading: isPlanLoading,
+  } = useSelectedPlan();
   const {
     quote,
     isLoading: isQuoteLoading,
@@ -54,6 +59,10 @@ export default function CheckoutPage() {
     useState<CheckoutMethod>('checkout');
 
   const money = (pence: number) => formatPence(pence, { currency, fixed: true });
+  // a Single pass is card only
+  const methods = isSinglePass
+    ? PAYMENT_METHODS.filter((method) => method.value === 'checkout')
+    : PAYMENT_METHODS;
   const activeMethod = PAYMENT_METHODS.find(
     (method) => method.value === paymentMethod,
   )!;
@@ -111,7 +120,7 @@ export default function CheckoutPage() {
         {/* Method Selection */}
         <div className="space-y-spacing-xl">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-spacing-2xl">
-            {PAYMENT_METHODS.map(({ value, label, icon: Icon }) => (
+            {methods.map(({ value, label, icon: Icon }) => (
               <button
                 key={value}
                 type="button"
@@ -141,7 +150,9 @@ export default function CheckoutPage() {
         <div className="divide-y divide-border-gray-secondary border-t border-border-gray-secondary">
           <div className="flex items-center justify-between py-spacing-xl text-label-sm">
             <span className="text-text-gray-tertiary">
-              {quote.name} Plan, billed yearly
+              {isSinglePass
+                ? `${quote.name} pass, one live job until ${formatDate(quote.passEndsAt ?? undefined)}`
+                : `${quote.name} Plan, billed yearly`}
             </span>
             <span className="font-label-sm-strong! text-text-gray-primary">
               {money(quote.netAmount)}
@@ -197,10 +208,14 @@ export default function CheckoutPage() {
         segments={[
           { label: 'Upgrade Plan', href: '/recruiter/upgrade-plan' },
           { label: 'Explore more plans', href: '/recruiter/upgrade-plan/plans' },
-          {
-            label: 'Customise Your Plan',
-            href: '/recruiter/upgrade-plan/customise',
-          },
+          ...(isSinglePass
+            ? []
+            : [
+                {
+                  label: 'Customise Your Plan',
+                  href: '/recruiter/upgrade-plan/customise',
+                },
+              ]),
           {
             label: 'Review order Summary',
             href: '/recruiter/upgrade-plan/review',

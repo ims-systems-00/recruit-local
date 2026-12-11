@@ -10,6 +10,7 @@ import {
   SUBSCRIPTION_STATUS,
 } from "@rl/types";
 import { useTestDb } from "../helpers/db";
+import { BillingAccount } from "../../src/models/billing-account.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
 import { Feature } from "../../src/models/feature.model";
 import { getEntitlements } from "../../src/v1/modules/billing/entitlement.service";
@@ -54,9 +55,64 @@ describe("getEntitlements", () => {
       subscribedTier: null,
       access: ENTITLEMENT_ACCESS.PAYG,
       graceEndsAt: null,
+      singlePassEndsAt: null,
+      usagePeriodStart: null,
       limits: PLAN_LIMITS[PLAN_TIER.PAYG],
       features: [],
     });
+  });
+
+  it("shows a running Single pass to a tenant with no plan", async () => {
+    const tenantId = new Types.ObjectId();
+    const singlePassEndsAt = new Date(NOW.getTime() + 10 * DAY);
+    await BillingAccount.create({ tenantId, singlePassEndsAt });
+
+    const result = await getEntitlements(tenantId, NOW);
+
+    expect(result).toMatchObject({
+      tier: PLAN_TIER.PAYG,
+      access: ENTITLEMENT_ACCESS.PAYG,
+      singlePassEndsAt: singlePassEndsAt.toISOString(),
+    });
+  });
+
+  it("drops a Single pass once it has ended", async () => {
+    const tenantId = new Types.ObjectId();
+    await BillingAccount.create({ tenantId, singlePassEndsAt: NOW });
+
+    expect((await getEntitlements(tenantId, NOW)).singlePassEndsAt).toBeNull();
+  });
+
+  it("ignores a Single pass while a plan is paid for", async () => {
+    const tenantId = new Types.ObjectId();
+    await BillingAccount.create({ tenantId, singlePassEndsAt: new Date(NOW.getTime() + 10 * DAY) });
+    await subscribe(tenantId);
+
+    const result = await getEntitlements(tenantId, NOW);
+
+    expect(result).toMatchObject({ tier: PLAN_TIER.SILVER, singlePassEndsAt: null });
+  });
+
+  it("starts this month's allowances on the plan's start day", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, { currentPeriodStart: new Date("2026-11-14T08:00:00Z") });
+
+    const result = await getEntitlements(tenantId, NOW);
+
+    expect(result.usagePeriodStart).toBe("2027-02-14T08:00:00.000Z");
+  });
+
+  it("has no allowance month once the plan is blocked", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, {
+      status: SUBSCRIPTION_STATUS.PAST_DUE,
+      currentPeriodStart: new Date("2026-11-14T08:00:00Z"),
+      graceEndsAt: new Date(NOW.getTime() - DAY),
+    });
+
+    const result = await getEntitlements(tenantId, NOW);
+
+    expect(result).toMatchObject({ access: ENTITLEMENT_ACCESS.BLOCKED, usagePeriodStart: null });
   });
 
   it("lists only live features the tier includes", async () => {

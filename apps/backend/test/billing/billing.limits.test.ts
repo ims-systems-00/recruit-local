@@ -10,10 +10,13 @@ import {
   SUBSCRIPTION_STATUS,
 } from "@rl/types";
 import { useTestDb } from "../helpers/db";
+import { BillingAccount } from "../../src/models/billing-account.model";
 import { BillingLimitGuard } from "../../src/models/billing-limit-guard.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
+import { BillingUsage } from "../../src/models/billing-usage.model";
 import { Job } from "../../src/models/job.model";
 import { enforceLimit, getUsage, withLimitGuard } from "../../src/v1/modules/billing/limits.service";
+import { chargeAiAssessment } from "../../src/v1/modules/billing/usage.service";
 
 const NOW = new Date("2027-03-01T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -51,6 +54,9 @@ const addJobs = (tenantId: Types.ObjectId, status: JOBS_STATUS_ENUMS, count: num
     }))
   );
 
+const buySinglePass = (tenantId: Types.ObjectId, endsAt = new Date(NOW.getTime() + 10 * DAY)) =>
+  BillingAccount.create({ tenantId, singlePassEndsAt: endsAt });
+
 const openJobs = (tenantId: Types.ObjectId) => Job.countDocuments({ tenantId, status: JOBS_STATUS_ENUMS.OPEN });
 
 // what publishing does inside the guard
@@ -61,6 +67,25 @@ const publish = (tenantId: Types.ObjectId, jobId: unknown) =>
     (session) => Job.updateOne({ _id: jobId }, { $set: { status: JOBS_STATUS_ENUMS.OPEN } }, { session }),
     { now: NOW }
   );
+
+// plan started 14 Jan, so on NOW (1 Mar) the allowance month began 14 Feb
+const PLAN_START = new Date("2027-01-14T09:00:00Z");
+const MONTH_START = new Date("2027-02-14T09:00:00Z");
+
+const addAssessments = (tenantId: Types.ObjectId, count: number, usedAt = MONTH_START) =>
+  BillingUsage.collection.insertMany(
+    Array.from({ length: count }, () => ({
+      tenantId,
+      key: "aiAssessmentsPerMonth",
+      applicationId: new Types.ObjectId(),
+      usedAt,
+    }))
+  );
+
+const assess = (tenantId: Types.ObjectId, applicationId = new Types.ObjectId()) =>
+  chargeAiAssessment(tenantId, applicationId, { now: NOW });
+
+const assessmentsUsed = (tenantId: Types.ObjectId) => BillingUsage.countDocuments({ tenantId });
 
 const Slot = mongoose.model("LimitsSlot", new Schema({ tenantId: Schema.Types.ObjectId }));
 
@@ -173,12 +198,55 @@ describe("enforceLimit", () => {
     expect(await Job.countDocuments({ tenantId, status: JOBS_STATUS_ENUMS.OPEN, "deleteMarker.status": false })).toBe(3);
   });
 
-  it("asks a tenant with no plan to choose one", async () => {
+  it("asks a tenant with no plan to buy one", async () => {
     const tenantId = new Types.ObjectId();
     const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
 
     await expect(publish(tenantId, insertedIds[0])).rejects.toMatchObject({
-      message: "You need a plan to have live vacancies. Choose one on the Upgrade Plan page.",
+      message: "You need a plan or a Single pass to have live vacancies. Buy one on the Upgrade Plan page.",
+      errorData: { key: "liveJobs", tier: PLAN_TIER.PAYG, used: 0, limit: 0 },
+    });
+  });
+
+  it("lets a Single pass have one live vacancy", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+    const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
+
+    await publish(tenantId, insertedIds[0]);
+
+    expect(await openJobs(tenantId)).toBe(1);
+  });
+
+  it("refuses a second live vacancy on a Single pass", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+    await addJobs(tenantId, JOBS_STATUS_ENUMS.OPEN, 1);
+    const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
+
+    await expect(publish(tenantId, insertedIds[0])).rejects.toMatchObject({
+      message: "Your Single pass allows 1 live vacancy at a time. Close your live vacancy or choose a plan first.",
+      errorData: { key: "liveJobs", tier: PLAN_TIER.PAYG, used: 1, limit: 1 },
+    });
+  });
+
+  it("lets a new vacancy go live after the Single pass's one is closed", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+    await addJobs(tenantId, JOBS_STATUS_ENUMS.CLOSED, 1);
+    const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
+
+    await publish(tenantId, insertedIds[0]);
+
+    expect(await openJobs(tenantId)).toBe(1);
+  });
+
+  it("refuses once the Single pass has ended", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId, NOW);
+    const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 1);
+
+    await expect(publish(tenantId, insertedIds[0])).rejects.toMatchObject({
       errorData: { key: "liveJobs", tier: PLAN_TIER.PAYG, used: 0, limit: 0 },
     });
   });
@@ -223,6 +291,135 @@ describe("enforceLimit", () => {
   });
 });
 
+describe("AI assessments per month", () => {
+  useTestDb();
+
+  it("uses one assessment while the month has room", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, { currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 99);
+    const applicationId = new Types.ObjectId();
+
+    await assess(tenantId, applicationId);
+
+    expect(await assessmentsUsed(tenantId)).toBe(100);
+    expect(await BillingUsage.findOne({ applicationId }).lean()).toMatchObject({
+      key: "aiAssessmentsPerMonth",
+      usedAt: NOW,
+    });
+  });
+
+  it("charges an application only once", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, { currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 99);
+    const applicationId = new Types.ObjectId();
+
+    await assess(tenantId, applicationId);
+    await assess(tenantId, applicationId);
+
+    expect(await assessmentsUsed(tenantId)).toBe(100);
+  });
+
+  it("refuses once the month's allowance is used, with the numbers for an upgrade prompt", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, { currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 100);
+
+    await expect(assess(tenantId)).rejects.toMatchObject({
+      message:
+        "Your Bronze plan allows 100 AI assessments this month and you have 100. Upgrade your plan or wait for next month's allowance first.",
+      errorCode: BILLING_ERROR_CODE.PLAN_LIMIT_REACHED,
+      errorData: { key: "aiAssessmentsPerMonth", tier: PLAN_TIER.BRONZE, used: 100, limit: 100 },
+    });
+    expect(await assessmentsUsed(tenantId)).toBe(100);
+  });
+
+  it("starts again on the plan's day each month", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, { currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 100, new Date(MONTH_START.getTime() - 1));
+
+    await assess(tenantId);
+
+    expect(await assessmentsUsed(tenantId)).toBe(101);
+  });
+
+  it("doesn't count another tenant's assessments", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, { currentPeriodStart: PLAN_START });
+    await addAssessments(new Types.ObjectId(), 100);
+
+    await assess(tenantId);
+
+    expect(await assessmentsUsed(tenantId)).toBe(1);
+  });
+
+  it("gives a tenant with no plan none", async () => {
+    await expect(assess(new Types.ObjectId())).rejects.toMatchObject({
+      message: "AI assessments come with a paid plan. Choose one on the Upgrade Plan page.",
+      errorData: { key: "aiAssessmentsPerMonth", tier: PLAN_TIER.PAYG, used: 0, limit: 0 },
+    });
+  });
+
+  it("gives a Single pass none", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+
+    await expect(assess(tenantId)).rejects.toMatchObject({
+      errorData: { key: "aiAssessmentsPerMonth", tier: PLAN_TIER.PAYG, limit: 0 },
+    });
+  });
+
+  it("keeps the allowance during the grace period", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.SILVER, {
+      currentPeriodStart: PLAN_START,
+      status: SUBSCRIPTION_STATUS.PAST_DUE,
+      graceEndsAt: new Date(NOW.getTime() + DAY),
+    });
+
+    await assess(tenantId);
+
+    expect(await assessmentsUsed(tenantId)).toBe(1);
+  });
+
+  it("gives none once the grace period is over", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.SILVER, {
+      currentPeriodStart: PLAN_START,
+      status: SUBSCRIPTION_STATUS.PAST_DUE,
+      graceEndsAt: new Date(NOW.getTime() - DAY),
+    });
+
+    await expect(assess(tenantId)).rejects.toMatchObject({
+      message:
+        "Your Silver plan is paused because a payment failed. Update your payment method to add more AI assessments this month.",
+    });
+  });
+
+  it("doesn't cap Enterprise", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.GOLD, { tier: PLAN_TIER.ENTERPRISE, currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 5000);
+
+    await assess(tenantId);
+
+    expect(await assessmentsUsed(tenantId)).toBe(5001);
+  });
+
+  it("never goes over when applications are assessed at the same moment", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, { currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 97);
+
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => assess(tenantId)));
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(3);
+    expect(await assessmentsUsed(tenantId)).toBe(100);
+  });
+});
+
 describe("getUsage", () => {
   useTestDb();
 
@@ -232,10 +429,32 @@ describe("getUsage", () => {
     await addJobs(tenantId, JOBS_STATUS_ENUMS.OPEN, 2);
     await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 3);
 
-    expect(await getUsage(tenantId, { now: NOW })).toEqual({ liveJobs: { used: 2, limit: 30 } });
+    expect(await getUsage(tenantId, { now: NOW })).toMatchObject({ liveJobs: { used: 2, limit: 30 } });
   });
 
   it("gives a tenant with no plan no room", async () => {
-    expect(await getUsage(new Types.ObjectId(), { now: NOW })).toEqual({ liveJobs: { used: 0, limit: 0 } });
+    expect(await getUsage(new Types.ObjectId(), { now: NOW })).toEqual({
+      liveJobs: { used: 0, limit: 0 },
+      aiAssessmentsPerMonth: { used: 0, limit: 0 },
+    });
+  });
+
+  it("gives a Single pass room for one", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+
+    expect(await getUsage(tenantId, { now: NOW })).toEqual({
+      liveJobs: { used: 0, limit: 1 },
+      aiAssessmentsPerMonth: { used: 0, limit: 0 },
+    });
+  });
+
+  it("reports this month's AI assessments against the plan", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.SILVER, { currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 7);
+    await addAssessments(tenantId, 40, new Date(MONTH_START.getTime() - DAY));
+
+    expect((await getUsage(tenantId, { now: NOW })).aiAssessmentsPerMonth).toEqual({ used: 7, limit: 500 });
   });
 });

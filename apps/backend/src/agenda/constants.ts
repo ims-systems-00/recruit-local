@@ -6,4 +6,5 @@ export const JOB_NAME = {
   DEV_AUTO_VERIFY_KYC: "dev-auto-verify-kyc",
   PURGE_AGENT_CONVERSATIONS: "purge-agent-conversations",
   BILLING_GRACE_SWEEP: "billing-grace-sweep",
+  SINGLE_PASS_SWEEP: "single-pass-sweep",
 };

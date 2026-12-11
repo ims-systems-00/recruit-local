@@ -40,7 +40,7 @@ export const CATALOGUE_PRODUCTS: CatalogueProduct[] = [
     code: BILLING_PRODUCT_CODE.ADVERT,
     tier: null,
     name: "Single job advert",
-    description: "One job advert, live for 30 days. Never renews.",
+    description: "One live job advert at a time for 30 days. Never renews.",
   },
   {
     code: BILLING_PRODUCT_CODE.BRONZE,
@@ -83,8 +83,7 @@ export const CATALOGUE: CatalogueEntry[] = [
     taxCode: DEFAULT_TAX_CODE,
     interval: BILLING_INTERVAL.ONE_OFF,
     minimumTermMonths: 0,
-    // coming soon, not sold yet
-    status: CATALOGUE_PRICE_STATUS.DRAFT,
+    status: CATALOGUE_PRICE_STATUS.ACTIVE,
     effectiveFrom: LAUNCH,
   },
   annualPlan(BILLING_PRODUCT_CODE.BRONZE, BILLING_PRICE_CODE.BRONZE_ANNUAL, 118800),

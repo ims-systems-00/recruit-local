@@ -614,4 +614,133 @@ describe("Stripe webhook", () => {
       expect(await Payment.countDocuments()).toBe(0);
     });
   });
+
+  describe("Single pass", () => {
+    const PAID_AT = new Date("2027-02-01T09:00:00Z");
+    const THIRTY_DAYS_ON = new Date("2027-03-03T09:00:00Z");
+
+    const singleCheckout = (stripeSessionId = "cs_single_1") =>
+      BillingCheckout.create({
+        tenantId,
+        userId: new Types.ObjectId(),
+        priceCode: BILLING_PRICE_CODE.ADVERT,
+        priceVersion: 1,
+        cataloguePriceId: new Types.ObjectId(),
+        termsVersion: "2026-12-01",
+        termsAcceptedAt: PAID_AT,
+        stripeSessionId,
+        status: CHECKOUT_STATUS.OPEN,
+      });
+
+    const paid = (overrides: Record<string, unknown> = {}, type = "checkout.session.completed") =>
+      event(type, {
+        id: "cs_single_1",
+        object: "checkout.session",
+        mode: "payment",
+        subscription: null,
+        payment_status: "paid",
+        client_reference_id: tenantId.toString(),
+        ...overrides,
+      });
+
+    const handle = (stripeEvent: Stripe.Event, now = PAID_AT) => processStripeEvent(stripeEvent, { ...deps, now });
+    const passEndsAt = async () => (await BillingAccount.findOne({ tenantId }).lean())?.singlePassEndsAt;
+
+    it("gives 30 days once the payment is in", async () => {
+      await BillingAccount.create({ tenantId, stripeCustomerId: "cus_1" });
+      await singleCheckout();
+
+      await handle(paid());
+
+      expect(await passEndsAt()).toEqual(THIRTY_DAYS_ON);
+      expect(await BillingCheckout.findOne({ stripeSessionId: "cs_single_1" }).lean()).toMatchObject({
+        status: CHECKOUT_STATUS.COMPLETED,
+        passEndsAt: THIRTY_DAYS_ON,
+      });
+      expect((await getEntitlements(tenantId, PAID_AT)).singlePassEndsAt).toBe(THIRTY_DAYS_ON.toISOString());
+    });
+
+    it("adds 30 days to a pass that's still running", async () => {
+      await BillingAccount.create({ tenantId, singlePassEndsAt: new Date("2027-02-11T09:00:00Z") });
+      await singleCheckout();
+
+      await handle(paid());
+
+      expect(await passEndsAt()).toEqual(new Date("2027-03-13T09:00:00Z"));
+    });
+
+    it("starts again from the payment day once a pass has ended", async () => {
+      await BillingAccount.create({ tenantId, singlePassEndsAt: new Date("2027-01-01T00:00:00Z") });
+      await singleCheckout();
+
+      await handle(paid());
+
+      expect(await passEndsAt()).toEqual(THIRTY_DAYS_ON);
+    });
+
+    it("gives the days only once for a checkout reported more than once", async () => {
+      await singleCheckout();
+
+      await handle(paid());
+      await handle(paid({}, "checkout.session.async_payment_succeeded"), new Date("2027-02-02T09:00:00Z"));
+
+      expect(await passEndsAt()).toEqual(THIRTY_DAYS_ON);
+    });
+
+    it("adds up two separate purchases", async () => {
+      await singleCheckout("cs_single_1");
+      await singleCheckout("cs_single_2");
+
+      await handle(paid());
+      await handle(paid({ id: "cs_single_2" }));
+
+      expect(await passEndsAt()).toEqual(new Date("2027-04-02T09:00:00Z"));
+    });
+
+    it("gives nothing while the payment hasn't cleared", async () => {
+      await singleCheckout();
+
+      await handle(paid({ payment_status: "unpaid" }));
+
+      expect(await passEndsAt()).toBeFalsy();
+    });
+
+    it("records the Single invoice as an advert payment", async () => {
+      await BillingAccount.create({ tenantId, stripeCustomerId: "cus_1" });
+      fake.invoiceStore.set("in_1", {
+        id: "in_1",
+        object: "invoice",
+        customer: "cus_1",
+        currency: "gbp",
+        status: "paid",
+        subtotal: 4900,
+        total_excluding_tax: 4900,
+        total_taxes: [{ amount: 980, tax_behavior: "exclusive" }],
+        total: 5880,
+        status_transitions: { paid_at: unix(PAID_AT) },
+        parent: null,
+        lines: {
+          data: [
+            {
+              pricing: {
+                type: "price_details",
+                price_details: { price: await priceIdFor(BILLING_PRICE_CODE.ADVERT) },
+              },
+            },
+          ],
+        },
+        payments: { data: [{ status: "paid", payment: { type: "payment_intent", payment_intent: "pi_1" } }] },
+      });
+
+      await handle(event("invoice.paid", { id: "in_1", object: "invoice" }));
+
+      expect(await paymentDoc()).toMatchObject({
+        type: PAYMENT_TYPE.ADVERT,
+        status: PAYMENT_STATUS.PAID,
+        grossAmount: 5880,
+        priceCode: BILLING_PRICE_CODE.ADVERT,
+        stripeSubscriptionId: null,
+      });
+    });
+  });
 });

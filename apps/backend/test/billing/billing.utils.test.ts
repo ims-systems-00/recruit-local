@@ -8,6 +8,7 @@ import {
   addMonths,
   fromUnix,
   idOf,
+  monthlyPeriodStart,
   periodMonths,
   runInTransaction,
   unix,
@@ -42,6 +43,37 @@ describe("billing utils", () => {
     expect(idOf("sub_1")).toBe("sub_1");
     expect(idOf({ id: "sub_1" })).toBe("sub_1");
     expect(idOf(null)).toBeUndefined();
+  });
+
+  describe("monthlyPeriodStart", () => {
+    const at = (iso: string) => new Date(iso);
+
+    it("starts each month on the anchor's day", () => {
+      const anchor = at("2027-01-14T09:00:00Z");
+      expect(monthlyPeriodStart(anchor, at("2027-03-13T23:59:00Z"))).toEqual(at("2027-02-14T09:00:00Z"));
+      expect(monthlyPeriodStart(anchor, at("2027-03-14T09:00:00Z"))).toEqual(at("2027-03-14T09:00:00Z"));
+      expect(monthlyPeriodStart(anchor, at("2027-12-20T00:00:00Z"))).toEqual(at("2027-12-14T09:00:00Z"));
+    });
+
+    it("uses the month's last day when the anchor's day doesn't exist", () => {
+      const anchor = at("2027-01-31T10:00:00Z");
+      expect(monthlyPeriodStart(anchor, at("2027-02-28T09:59:00Z"))).toEqual(anchor);
+      expect(monthlyPeriodStart(anchor, at("2027-02-28T10:00:00Z"))).toEqual(at("2027-02-28T10:00:00Z"));
+      expect(monthlyPeriodStart(anchor, at("2027-03-30T00:00:00Z"))).toEqual(at("2027-02-28T10:00:00Z"));
+      expect(monthlyPeriodStart(anchor, at("2027-03-31T10:00:00Z"))).toEqual(at("2027-03-31T10:00:00Z"));
+    });
+
+    it("keeps the anchor's day after a short month", () => {
+      expect(monthlyPeriodStart(at("2027-01-31T10:00:00Z"), at("2027-04-30T12:00:00Z"))).toEqual(
+        at("2027-04-30T10:00:00Z")
+      );
+    });
+
+    it("returns the anchor when now is not past it", () => {
+      const anchor = at("2027-05-01T00:00:00Z");
+      expect(monthlyPeriodStart(anchor, anchor)).toEqual(anchor);
+      expect(monthlyPeriodStart(anchor, at("2027-04-30T00:00:00Z"))).toEqual(anchor);
+    });
   });
 
   describe("runInTransaction", () => {

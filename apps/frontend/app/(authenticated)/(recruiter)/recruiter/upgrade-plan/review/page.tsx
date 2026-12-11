@@ -25,6 +25,7 @@ export default function ReviewOrderSummaryPage() {
   const { acceptedTermsVersion, setAcceptedTermsVersion } = useUpgradePlan();
   const {
     plan,
+    isSinglePass,
     currency,
     taxName,
     isLoading: isPlanLoading,
@@ -53,6 +54,9 @@ export default function ReviewOrderSummaryPage() {
     router.push('/recruiter/upgrade-plan/checkout');
   };
 
+  const backHref = isSinglePass
+    ? '/recruiter/upgrade-plan/plans'
+    : '/recruiter/upgrade-plan/customise';
   const isLoading = isPlanLoading || isQuoteLoading;
   const errorMessage = isPlanError
     ? planError?.message
@@ -66,10 +70,14 @@ export default function ReviewOrderSummaryPage() {
         segments={[
           { label: 'Upgrade Plan', href: '/recruiter/upgrade-plan' },
           { label: 'Explore more plans', href: '/recruiter/upgrade-plan/plans' },
-          {
-            label: 'Customise Your Plan',
-            href: '/recruiter/upgrade-plan/customise',
-          },
+          ...(isSinglePass
+            ? []
+            : [
+                {
+                  label: 'Customise Your Plan',
+                  href: '/recruiter/upgrade-plan/customise',
+                },
+              ]),
           { label: 'Review order Summary' },
         ]}
       />
@@ -115,17 +123,26 @@ export default function ReviewOrderSummaryPage() {
                     {money(quote.netAmount)}
                   </span>
                   <span className="text-label-xs text-text-gray-quaternary">
-                    Per Year (excl. {taxName})
+                    {isSinglePass ? 'One-off' : 'Per Year'} (excl.{' '}
+                    {taxName})
                   </span>
                 </div>
-                <p className="text-body-xs text-text-gray-tertiary">
-                  Starts {formatDate(quote.startsAt)} and renews on{' '}
-                  {formatDate(quote.renewsAt)}. {quote.minimumTermMonths}-month
-                  minimum term
-                  {quote.commitmentEndAt &&
-                    `, until ${formatDate(quote.commitmentEndAt)}`}
-                  .
-                </p>
+                {isSinglePass ? (
+                  <p className="text-body-xs text-text-gray-tertiary">
+                    One live job at a time until{' '}
+                    {formatDate(quote.passEndsAt ?? undefined)}. Doesn&apos;t
+                    renew.
+                  </p>
+                ) : (
+                  <p className="text-body-xs text-text-gray-tertiary">
+                    Starts {formatDate(quote.startsAt)} and renews on{' '}
+                    {formatDate(quote.renewsAt ?? undefined)}.{' '}
+                    {quote.minimumTermMonths}-month minimum term
+                    {quote.commitmentEndAt &&
+                      `, until ${formatDate(quote.commitmentEndAt)}`}
+                    .
+                  </p>
+                )}
               </div>
             )}
 
@@ -199,9 +216,7 @@ export default function ReviewOrderSummaryPage() {
                 primaryDisabled={!canContinue}
                 onPrimaryClick={handleContinue}
                 secondaryLabel="Cancel"
-                onSecondaryClick={() =>
-                  router.push('/recruiter/upgrade-plan/customise')
-                }
+                onSecondaryClick={() => router.push(backHref)}
               />
             )}
           </div>

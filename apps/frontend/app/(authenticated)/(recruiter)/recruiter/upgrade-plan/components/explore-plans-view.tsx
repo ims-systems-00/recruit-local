@@ -6,12 +6,8 @@ import { useForm, Resolver } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Flame, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  BILLING_PRICE_CODE,
-  PLAN_TIER,
-  PricingResponseDto,
-} from '@rl/types';
-import { cn } from '@/lib/utils';
+import { BILLING_PRICE_CODE, PLAN_TIER, PricingResponseDto } from '@rl/types';
+import { cn, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -33,20 +29,26 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
+  formatPence,
   planPriceDisplay,
   useBillingOverview,
   useCanManageBilling,
   useFeatureComparison,
+  useInvoices,
   usePricing,
 } from '@/services/billing';
+import { useCreateJob } from '@/services/jobs/jobs.client';
 import UpgradePlanBreadcrumb from './upgrade-plan-breadcrumb';
 import { FeatureCellRenderer } from './plan-feature-check';
 import PendingChangeBanner from './pending-change-banner';
+import CurrentPlanRow, { planBadgeClass } from './current-plan-row';
 import {
   ComparisonTableSkeleton,
+  CurrentPlanRowSkeleton,
   PlanCardsSkeleton,
 } from './upgrade-plan-skeletons';
 import PlanChangeDialog, { PlanChangeTarget } from './plan-change-dialog';
+import InvoicesTable from './invoices-table';
 import { useUpgradePlan } from '../context/upgrade-plan-context';
 import { PLAN_ID_BY_TIER } from '../hooks/use-selected-plan';
 import {
@@ -67,9 +69,6 @@ interface PlanCard {
   purchasable: boolean;
 }
 
-const badgeClass =
-  'inline-flex items-center rounded-md px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong!';
-
 function toPlanCards(pricing: PricingResponseDto): PlanCard[] {
   return pricing.plans.map((plan) => ({
     tier: plan.tier,
@@ -83,7 +82,11 @@ function toPlanCards(pricing: PricingResponseDto): PlanCard[] {
   }));
 }
 
-export default function ExplorePlansView() {
+export default function ExplorePlansView({
+  showInvoices = true,
+}: {
+  showInvoices?: boolean;
+}) {
   const router = useRouter();
   const { setSelectedPlanId } = useUpgradePlan();
   const canManage = useCanManageBilling();
@@ -99,7 +102,12 @@ export default function ExplorePlansView() {
     isLoading: isComparisonLoading,
     isError: isComparisonError,
   } = useFeatureComparison();
-  const { subscription } = useBillingOverview();
+  const {
+    subscription,
+    entitlements,
+    isLoading: isOverviewLoading,
+    isError: isOverviewError,
+  } = useBillingOverview();
   const [contactOpen, setContactOpen] = useState(false);
   const [switchPlanTarget, setSwitchPlanTarget] =
     useState<PlanChangeTarget | null>(null);
@@ -126,6 +134,19 @@ export default function ExplorePlansView() {
   const currentCard = subscription
     ? cards.find((card) => card.tier === subscription.tier) || null
     : null;
+  const singleAdvert = pricing?.singleAdvert ?? null;
+  const showSingleAdvert =
+    !isOverviewLoading && !isOverviewError && !subscription;
+  const singlePassEndsAt = entitlements?.singlePassEndsAt ?? null;
+  const { onSubmit: createJob, isLoading: isCreatingJob } = useCreateJob();
+  // tenants on a plan see invoices on their dashboard instead
+  const listInvoices = showInvoices && showSingleAdvert;
+  const { invoices } = useInvoices(listInvoices);
+
+  const handleBuySinglePass = () => {
+    setSelectedPlanId('single');
+    router.push('/recruiter/upgrade-plan/review');
+  };
 
   const handleSelectPlan = (card: PlanCard) => {
     if (subscription) {
@@ -246,6 +267,8 @@ export default function ExplorePlansView() {
 
         {isPricingLoading && <PlanCardsSkeleton />}
 
+        {isPricingLoading && <CurrentPlanRowSkeleton />}
+
         {isPricingError && (
           <div className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-4xl flex flex-col items-center gap-spacing-xl text-center">
             <p className="text-body-sm text-text-gray-tertiary">
@@ -292,7 +315,7 @@ export default function ExplorePlansView() {
                       {card.mostPopular && (
                         <span
                           className={cn(
-                            badgeClass,
+                            planBadgeClass,
                             'gap-spacing-2xs whitespace-nowrap border border-others-brand-light bg-others-brand-brand-zero',
                           )}
                         >
@@ -340,42 +363,13 @@ export default function ExplorePlansView() {
 
         {subscription && <PendingChangeBanner subscription={subscription} />}
 
-        {/* Full-Width Bottom Banner (shown only when the tenant has a plan) */}
         {subscription && (
-          <div className="rounded-2xl border border-border-gray-secondary bg-bg-white px-spacing-4xl py-spacing-3xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-spacing-2xl">
-            <div className="space-y-spacing-2xs">
-              <div className="flex items-center gap-spacing-sm flex-wrap">
-                <h3 className="text-label-md font-label-md-strong! text-text-gray-primary">
-                  Your current plan: {subscription.name}
-                </h3>
-                <span
-                  className={cn(
-                    badgeClass,
-                    'bg-bg-success-soft-primary border border-border-success/20 text-text-success',
-                  )}
-                >
-                  Current
-                </span>
-              </div>
-              {currentCard?.description && (
-                <p className="text-label-xs text-text-gray-tertiary">
-                  {currentCard.description}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between sm:justify-end gap-spacing-3xl shrink-0">
-              {currentCard?.price && (
-                <div className="flex items-baseline gap-spacing-xs">
-                  <span className="text-heading-sm font-heading-sm-strong! text-text-gray-primary">
-                    {currentCard.price}
-                  </span>
-                  <span className="text-label-xs text-text-gray-quaternary">
-                    {currentCard.priceUnit}
-                  </span>
-                </div>
-              )}
-
+          <CurrentPlanRow
+            title={`Your current plan: ${subscription.name}`}
+            description={currentCard?.description}
+            price={currentCard?.price}
+            priceUnit={currentCard?.priceUnit}
+            action={
               <Button
                 type="button"
                 onClick={() => router.push('/recruiter/upgrade-plan')}
@@ -383,8 +377,57 @@ export default function ExplorePlansView() {
               >
                 View Plan
               </Button>
-            </div>
-          </div>
+            }
+          />
+        )}
+
+        {showSingleAdvert && singleAdvert && (
+          <CurrentPlanRow
+            title={`Just hiring once? ${singleAdvert.name}`}
+            description={singleAdvert.description}
+            note={
+              singlePassEndsAt
+                ? `Active until ${formatDate(singlePassEndsAt)}. One live job at a time.`
+                : `+ ${pricing?.tax.displayName ?? 'VAT'} · One live job at a time for 30 days`
+            }
+            price={formatPence(singleAdvert.price.netAmount, {
+              currency: pricing?.currency,
+            })}
+            priceUnit="Per Advert"
+            action={
+              singlePassEndsAt ? (
+                <div className="flex items-center gap-spacing-lg">
+                  {canManage && singleAdvert.purchasable && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleBuySinglePass}
+                      className="h-10 rounded-lg border-border-gray-primary text-text-gray-secondary text-label-sm font-label-sm-strong! px-spacing-2xl cursor-pointer"
+                    >
+                      Add 30 days
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    disabled={isCreatingJob}
+                    onClick={() => createJob({ title: 'Untitled Title' })}
+                    className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-3xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
+                  >
+                    Post Job
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  disabled={!singleAdvert.purchasable || !canManage}
+                  onClick={handleBuySinglePass}
+                  className="h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-3xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
+                >
+                  {singleAdvert.purchasable ? 'Buy Single' : 'Coming soon'}
+                </Button>
+              )
+            }
+          />
         )}
 
         {/* Features Comparison Table */}
@@ -439,6 +482,15 @@ export default function ExplorePlansView() {
                 ))}
               </TableBody>
             </Table>
+          </div>
+        )}
+
+        {listInvoices && invoices.length > 0 && (
+          <div className="space-y-spacing-xl">
+            <h2 className="text-label-lg font-label-lg-strong! text-text-gray-primary">
+              Invoices
+            </h2>
+            <InvoicesTable canManage={canManage} />
           </div>
         )}
       </div>

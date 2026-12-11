@@ -5,6 +5,7 @@ import { defineExpireJob } from "./job/expire-job";
 import { defineDevAutoVerifyKycJob } from "./job/dev-auto-verify-kyc";
 import { definePurgeAgentConversationsJob, schedulePurgeAgentConversationsJob } from "./job/purge-agent-conversations";
 import { defineBillingGraceSweepJob, scheduleBillingGraceSweepJob } from "./job/billing-grace-sweep";
+import { defineSinglePassSweepJob, scheduleSinglePassSweepJob } from "./job/single-pass-sweep";
 
 export const setupAgenda = (app: Express) => {
   logger.info("Setting up Agenda", app.name);
@@ -12,6 +13,7 @@ export const setupAgenda = (app: Express) => {
   defineExpireJob();
   definePurgeAgentConversationsJob();
   defineBillingGraceSweepJob();
+  defineSinglePassSweepJob();
 
   if (process.env.NODE_ENV === "development") {
     defineDevAutoVerifyKycJob();
@@ -28,6 +30,7 @@ export const setupAgenda = (app: Express) => {
       // the job name, so restarts do not stack up duplicates.
       await schedulePurgeAgentConversationsJob();
       await scheduleBillingGraceSweepJob();
+      await scheduleSinglePassSweepJob();
     })
     .catch((err) => {
       logger.error("Error starting Agenda", err);

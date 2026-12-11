@@ -74,7 +74,7 @@ export const FEATURE_SEED: IFeatureInput[] = [
     key: "ai_assessments",
     label: "AI candidate assessments per month",
     category: "AI",
-    status: COMING_SOON,
+    status: LIVE,
     limitKey: "aiAssessmentsPerMonth",
     plans: [],
     sortOrder: 60,

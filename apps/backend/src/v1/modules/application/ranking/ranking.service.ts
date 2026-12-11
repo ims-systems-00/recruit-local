@@ -1,5 +1,5 @@
 import { PipelineStage, Types } from "mongoose";
-import { APPLICATION_MATCH_PART_ENUMS } from "@rl/types";
+import { APPLICATION_ASSESSMENT_STATUS_ENUMS, APPLICATION_MATCH_PART_ENUMS } from "@rl/types";
 import {
   Application,
   IApplicationMatchPart,
@@ -12,6 +12,8 @@ import { matchQuery, excludeDeletedQuery } from "../../../../common/query";
 import { populateValuesQuery } from "../../value/value.query";
 import { populateExperienceLevelQuery } from "../../experience-level/experience-level.query";
 import { loadMatchProfile } from "../../job/match/profile.service";
+import { PlanLimitException } from "../../billing/billing.errors";
+import { chargeAiAssessment } from "../../billing/usage.service";
 import { refId } from "../../job/match/ref-id";
 import { matchValueCategories } from "./matching/value-category";
 import {
@@ -91,6 +93,8 @@ export interface RankApplicationOptions {
    * re-ranking must leave a recruiter's ordering alone.
    */
   seedRank: boolean;
+  /** Take it from the tenant's monthly AI assessments. Only new applications are charged. */
+  charge?: boolean;
 }
 
 /**
@@ -113,11 +117,11 @@ export interface RankApplicationOptions {
  */
 export const rankApplication = async (
   applicationId: string,
-  { seedRank }: RankApplicationOptions
+  { seedRank, charge = false }: RankApplicationOptions
 ): Promise<ApplicationRankingResult | { skipped: string }> => {
   if (!Types.ObjectId.isValid(applicationId)) return { skipped: "invalid application id" };
 
-  const application = await Application.findById(applicationId).select("jobId jobProfileId answers").lean();
+  const application = await Application.findById(applicationId).select("jobId jobProfileId answers tenantId").lean();
   if (!application) return { skipped: "application not found" };
 
   const { jobId, jobProfileId } = application;
@@ -132,6 +136,21 @@ export const rankApplication = async (
 
   if (!jobProfile || !matchProfile) return { skipped: "job profile not found" };
   if (!job) return { skipped: "job not found" };
+
+  if (charge) {
+    const tenantId = application.tenantId ?? job.tenantId;
+    if (!tenantId) return { skipped: "no tenant to charge the AI assessment to" };
+    try {
+      await chargeAiAssessment(String(tenantId), applicationId);
+    } catch (err) {
+      if (!(err instanceof PlanLimitException)) throw err;
+      await Application.updateOne(
+        { _id: application._id },
+        { $set: { assessmentStatus: APPLICATION_ASSESSMENT_STATUS_ENUMS.LIMIT_REACHED } }
+      );
+      return { skipped: "monthly AI assessment limit reached" };
+    }
+  }
 
   const context: RankingContext = { jobProfile, matchProfile, job, application };
   const result = runRankingPipeline(context);
@@ -168,6 +187,7 @@ export const rankApplication = async (
         },
         rankingVersion: RANKING_PIPELINE_VERSION,
       },
+      $unset: { assessmentStatus: 1 },
     }
   );
 
