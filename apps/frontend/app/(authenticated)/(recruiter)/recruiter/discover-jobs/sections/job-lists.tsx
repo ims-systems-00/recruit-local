@@ -22,6 +22,7 @@ export default function JobLists({ filters }: { filters: JobListFilters }) {
   } = useInfinitePublicJobs(filters);
 
   const jobs = data?.pages.flatMap((page) => page.docs) ?? [];
+  const isSearching = Boolean(filters.clientSearch);
 
   const sentinelRef = useInfiniteScroll({
     enabled: hasNextPage && !isFetchingNextPage && jobs.length > 0,
@@ -44,8 +45,14 @@ export default function JobLists({ filters }: { filters: JobListFilters }) {
         </div>
       ) : (
         <EmptyBox
-          title="No Jobs Posted Yet!"
-          description="Currently, there are no job postings available."
+          title={
+            isSearching ? 'No jobs match your search' : 'No Jobs Posted Yet!'
+          }
+          description={
+            isSearching
+              ? 'Try a different keyword.'
+              : 'Currently, there are no job postings available.'
+          }
         >
           <Button className=" bg-bg-brand-solid-primary h-10 text-white! rounded-lg text-label-sm font-label-sm-strong!">
             <Filter />
