@@ -19,6 +19,7 @@
     "seed": "node dist/src/seeders/index.js",
     "seed:help:dev": "env-cmd -f ./.env.dev ts-node ./src/scripts/seed-help-articles.ts",
     "seed:help": "node dist/src/scripts/seed-help-articles.js",
+    "seed:jobs:dev": "env-cmd -f ./.env.dev ts-node ./src/scripts/seed-employer-jobs.ts",
     "seed:value-assessments:dev": "env-cmd -f ./.env.dev ts-node ./src/scripts/seed-value-assessments.ts",
     "seed:value-assessments": "node dist/src/scripts/seed-value-assessments.js",
     "prompts:publish:dev": "env-cmd -f ./.env.dev ts-node ./src/scripts/publish-prompts.ts",

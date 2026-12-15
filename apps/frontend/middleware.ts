@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { encode, getToken, JWT } from 'next-auth/jwt';
 import { ACCOUNT_TYPE_ENUMS } from '@rl/types';
 import {
+  crossRoleRedirect,
   isPrivateCandidateRoute,
   isPrivateRecruiterRoute,
 } from './lib/functions';
@@ -138,14 +139,9 @@ function route(
     }
   }
 
-  if (
-    token?.user?.type === ACCOUNT_TYPE_ENUMS.CANDIDATE &&
-    url.pathname.startsWith('/recruiter/upgrade-plan')
-  ) {
-    const fallback = token.user.jobProfileId
-      ? `/candidate/profile/${token.user.jobProfileId}`
-      : '/system-preparation';
-    return NextResponse.redirect(new URL(fallback, request.url));
+  const otherRoleTarget = crossRoleRedirect(url.pathname, token?.user?.type);
+  if (otherRoleTarget) {
+    return NextResponse.redirect(new URL(otherRoleTarget, request.url));
   }
 
   if (

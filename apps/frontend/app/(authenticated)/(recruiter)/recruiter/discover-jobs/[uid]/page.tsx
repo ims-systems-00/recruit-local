@@ -36,10 +36,10 @@ export default async function JobDetailsPage({ params }: PageProps) {
           <BreadcrumbList>
             <BreadcrumbItem>
               <Link
-                href="/candidate/jobs"
+                href="/recruiter/discover-jobs"
                 className=" text-label-sm font-label-sm-strong! text-text-gray-quaternary"
               >
-                Job Feed
+                Discover Jobs
               </Link>
             </BreadcrumbItem>
             <BreadcrumbSeparator className=" text-fg-gray-tertiary " />

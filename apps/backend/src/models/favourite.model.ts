@@ -61,12 +61,10 @@ favouriteSchema.pre("validate", function (next) {
 });
 
 // Enforce uniqueness ONLY when the document is NOT deleted
-// Use sparse index to handle the null owner field (tenantId for candidates, jobProfileId for employers)
 favouriteSchema.index(
   { tenantId: 1, jobProfileId: 1, itemId: 1, itemType: 1 },
   {
     unique: true,
-    sparse: true,
     partialFilterExpression: { "deleteMarker.status": false },
   }
 );

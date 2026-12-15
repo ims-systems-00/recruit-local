@@ -55,14 +55,6 @@ export const FEATURE_SEED: IFeatureInput[] = [
     sortOrder: 30,
   },
   {
-    key: "culture_matching",
-    label: "Values, mindset, working style and culture matching",
-    category: "AI",
-    status: LIVE,
-    plans: cells(false, true, true, true),
-    sortOrder: 40,
-  },
-  {
     key: "ai_screening",
     label: "AI ranking / advert writing / screening",
     category: "AI",
