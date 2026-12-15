@@ -138,14 +138,13 @@ describe("pricing", () => {
         { tier: PLAN_TIER.GOLD, name: "Gold" },
       ]);
       expect(features.map((f) => f.key)).toEqual(FEATURE_SEED.map((f) => f.key));
-      expect(features).toHaveLength(17);
+      expect(features).toHaveLength(16);
     });
 
     it.each([
       ["live_jobs", PLAN_TIER.PAYG, { included: true, value: "1/30 days" }],
       ["team_users", PLAN_TIER.PAYG, { included: true, value: "1" }],
       ["core_hiring", PLAN_TIER.PAYG, { included: true, value: null }],
-      ["culture_matching", PLAN_TIER.PAYG, { included: false, value: null }],
       ["ai_assessments", PLAN_TIER.PAYG, { included: false, value: "0" }],
       ["recruitment_analytics", PLAN_TIER.PAYG, { included: true, value: "Basic" }],
       ["hr_advice", PLAN_TIER.PAYG, { included: false, value: "Paid" }],
