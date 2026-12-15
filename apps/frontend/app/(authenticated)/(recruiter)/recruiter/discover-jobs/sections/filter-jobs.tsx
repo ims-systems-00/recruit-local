@@ -65,6 +65,12 @@ export default function FilterJobs({ onClose }: { onClose: () => void }) {
     }),
     [debouncedSearch, workplace, employmentType, salaryMode, period],
   );
+  const isFiltered =
+    Boolean(debouncedSearch) ||
+    workplace.length > 0 ||
+    employmentType.length > 0 ||
+    salaryMode.length > 0 ||
+    period.length > 0;
   // Every organisation's open jobs, as on the unfiltered list.
   const {
     data,
@@ -336,8 +342,14 @@ export default function FilterJobs({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             <EmptyBox
-              title="No Jobs Posted Yet!"
-              description="Currently, there are no job postings available."
+              title={
+                isFiltered ? 'No jobs match your search' : 'No Jobs Posted Yet!'
+              }
+              description={
+                isFiltered
+                  ? 'Try a different keyword or clear some filters.'
+                  : 'Currently, there are no job postings available.'
+              }
             ></EmptyBox>
           )}
 

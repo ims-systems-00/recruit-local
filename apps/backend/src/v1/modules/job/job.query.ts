@@ -416,7 +416,7 @@ export const hybridSearchStages = (
       $search: {
         index: JOB_SEARCH_INDEX,
         compound: {
-          must: [
+          should: [
             {
               text: {
                 query: term,
@@ -435,7 +435,10 @@ export const hybridSearchStages = (
                 fuzzy: { maxEdits: 1, prefixLength: 3 },
               },
             },
+            // title only, so a short prefix doesn't match half the descriptions
+            { autocomplete: { query: term, path: "title" } },
           ],
+          minimumShouldMatch: 1,
           ...(filterClauses.length ? { filter: filterClauses } : {}),
         },
       },

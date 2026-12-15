@@ -28,7 +28,11 @@ const searchIndex = {
     mappings: {
       dynamic: false,
       fields: {
-        title: { type: "string" },
+        // autocomplete lets a partly typed word match, "pro" finds "Product Manager"
+        title: [
+          { type: "string" },
+          { type: "autocomplete", tokenization: "edgeGram", minGrams: 3, maxGrams: 15, foldDiacritics: true },
+        ],
         description: { type: "string" },
         location: { type: "string" },
         locationAdditionalInfo: { type: "string" },

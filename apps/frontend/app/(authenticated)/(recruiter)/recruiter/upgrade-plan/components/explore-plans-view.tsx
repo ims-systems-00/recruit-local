@@ -131,9 +131,9 @@ export default function ExplorePlansView({
   });
 
   const cards = pricing ? toPlanCards(pricing) : [];
-  const currentCard = subscription
-    ? cards.find((card) => card.tier === subscription.tier) || null
-    : null;
+  const hasCurrentPlanCard = cards.some(
+    (card) => card.tier === subscription?.tier,
+  );
   const singleAdvert = pricing?.singleAdvert ?? null;
   const showSingleAdvert =
     !isOverviewLoading && !isOverviewError && !subscription;
@@ -363,12 +363,10 @@ export default function ExplorePlansView({
 
         {subscription && <PendingChangeBanner subscription={subscription} />}
 
-        {subscription && (
+        {/* a plan in the grid is already marked on its own card */}
+        {subscription && !isPricingLoading && !hasCurrentPlanCard && (
           <CurrentPlanRow
             title={`Your current plan: ${subscription.name}`}
-            description={currentCard?.description}
-            price={currentCard?.price}
-            priceUnit={currentCard?.priceUnit}
             action={
               <Button
                 type="button"
