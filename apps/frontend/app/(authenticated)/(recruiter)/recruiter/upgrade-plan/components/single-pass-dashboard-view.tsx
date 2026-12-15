@@ -14,7 +14,7 @@ import AddonsComingSoonCard from './addons-coming-soon-card';
 import DashboardTabsList from './dashboard-tabs-list';
 import InvoicesTable from './invoices-table';
 import { useUpgradePlan } from '../context/upgrade-plan-context';
-import { ONE_OFF_ADDONS } from '../data';
+import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
 
 type SinglePassTab = 'overview' | 'invoices';
 
@@ -137,6 +137,11 @@ export default function SinglePassDashboardView({
               </div>
             </div>
 
+            <AddonsComingSoonCard
+              title="Monthly add-ons"
+              addons={MONTHLY_ADDONS}
+              defaultOpen={false}
+            />
             <AddonsComingSoonCard
               title="One-off add-ons"
               addons={ONE_OFF_ADDONS}
