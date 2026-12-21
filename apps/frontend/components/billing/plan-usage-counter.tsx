@@ -1,7 +1,6 @@
 'use client';
 import Link from 'next/link';
 import type { PlanLimitKey } from '@rl/types';
-import { cn } from '@/lib/utils';
 import {
   PLAN_LIMIT_LABELS,
   useCanManageBilling,
@@ -21,14 +20,7 @@ export function PlanUsageCounter({ limitKey }: { limitKey: PlanLimitKey }) {
   const atLimit = limit !== null && used >= limit;
 
   return (
-    <div
-      className={cn(
-        'h-10 flex items-center gap-spacing-md px-spacing-lg rounded-lg border text-label-sm font-label-sm-strong!',
-        atLimit
-          ? 'border-others-warning-light bg-others-warning-light text-others-warning-dark'
-          : 'border-border-gray-primary bg-bg-gray-soft-primary text-text-gray-secondary',
-      )}
-    >
+    <div className="h-10 flex items-center gap-spacing-md px-spacing-lg rounded-lg border border-border-gray-primary bg-bg-gray-soft-primary text-label-sm font-label-sm-strong! text-text-gray-secondary">
       <span>
         {limit === null
           ? `${used} ${label}`
