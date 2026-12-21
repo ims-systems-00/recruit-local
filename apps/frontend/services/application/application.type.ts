@@ -1,5 +1,8 @@
 import * as yup from 'yup';
-import type { JobOverviewRange as JobOverviewRangeValue } from '@rl/types';
+import type {
+  APPLICATION_ASSESSMENT_STATUS_ENUMS,
+  JobOverviewRange as JobOverviewRangeValue,
+} from '@rl/types';
 import type { CursorPaginatedResponse, ApiResponse } from '@/types/api';
 import {
   createApplicationSchema,
@@ -29,7 +32,8 @@ export type ApplicationListFilters = {
   clientSearch?: string;
   statusId?: string;
   /** Unset: newest first, or board order for a column (`statusId`). */
-  sort?: '-matchScore' | '-createdAt' | '-rank';
+  sort?: '-matchScore' | '-createdAt' | 'createdAt' | '-rank';
+  assessmentStatus?: { in: APPLICATION_ASSESSMENT_STATUS_ENUMS[] };
 };
 
 // --- FRONTEND RESPONSE TYPES ---
@@ -48,6 +52,8 @@ export type ApplicationFiles = {
   resume: ApplicationFileLink | null;
   caseStudies: ApplicationFileLink[];
 };
+
+export type { AssessApplicationsResponseDto as AssessApplicationsResult } from '@rl/types';
 
 // --- JOB OVERVIEW ---
 export type {

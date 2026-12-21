@@ -16,6 +16,14 @@ export const monthlyPeriodStart = (anchor: Date, now: Date) => {
   return start > now ? addMonths(anchor, months - 1) : start;
 };
 
+/** Start of the next monthly allowance, counted from the anchor so a 31st stays a 31st. */
+export const monthlyPeriodEnd = (anchor: Date, now: Date) => {
+  const start = moment.utc(monthlyPeriodStart(anchor, now));
+  const from = moment.utc(anchor);
+  const months = (start.year() - from.year()) * 12 + (start.month() - from.month());
+  return addMonths(anchor, months + 1);
+};
+
 /** Months in one billing period; 0 for one-off prices. */
 export const periodMonths = (interval: BILLING_INTERVAL) => (interval === BILLING_INTERVAL.YEAR ? 12 : 0);
 

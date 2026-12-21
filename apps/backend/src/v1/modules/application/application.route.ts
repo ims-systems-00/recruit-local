@@ -12,6 +12,8 @@ import {
   statusUpdate,
   moveItemOnBoard,
   overview,
+  assess,
+  assessWaiting,
 } from "./application.controller";
 import { handleController } from "../../../common/helper";
 import { validate, validateQuery } from "../../../common/middlewares";
@@ -23,6 +25,7 @@ import {
   moveBoardItemBodySchema,
   listQuerySchema,
   overviewQuerySchema,
+  assessWaitingBodySchema,
 } from "./application.validation";
 
 const router = express.Router();
@@ -43,6 +46,8 @@ router.get("/overview", validateQuery(overviewQuerySchema), handleController(ove
 router.get("/:id", validateParams(idParamsSchema), handleController(get));
 router.get("/:id/files", validateParams(idParamsSchema), handleController(files));
 router.post("/", validateBody(createBodySchema), handleController(create));
+router.post("/assess-waiting", validateBody(assessWaitingBodySchema), handleController(assessWaiting));
+router.post("/:id/assess", validateParams(idParamsSchema), handleController(assess));
 router.put("/:id", validateParams(idParamsSchema), validateBody(updateBodySchema), handleController(update));
 router.put(
   "/:id/status",

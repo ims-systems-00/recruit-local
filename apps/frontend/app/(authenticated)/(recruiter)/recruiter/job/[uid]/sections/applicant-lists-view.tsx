@@ -5,10 +5,15 @@ import { useInfiniteApplications } from '@/services/application/application.clie
 import { Application } from '@/services/application/application.type';
 import {
   formatMatchPercent,
+  NOT_ASSESSED_FILTER,
+  notAssessedReason,
   overallMatchPercent,
 } from '@/services/application/application.match';
 import { ColumnDef } from '@tanstack/react-table';
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
+import { Switch } from '@/components/ui/switch';
+import { NotAssessedBadge } from './not-assessed-badge';
+import { AssessMenuItem } from './assess-actions';
 import { TableSkeleton } from './table-skeleton';
 import EmptyBox from '@/components/empty-box';
 import Link from 'next/link';
@@ -62,13 +67,21 @@ export const userColumns: ColumnDef<Application>[] = [
   {
     accessorKey: 'matchScore',
     header: 'Match',
-    cell: ({ row }) => (
-      <div className="flex items-center gap-spacing-xs">
-        <span className="text-label-sm font-label-sm-strong! text-text-gray-primary">
-          {formatMatchPercent(overallMatchPercent(row.original))}
-        </span>
-      </div>
-    ),
+    cell: ({ row }) => {
+      const notAssessed = notAssessedReason(row.original);
+
+      return (
+        <div className="flex items-center gap-spacing-xs">
+          {notAssessed ? (
+            <NotAssessedBadge reason={notAssessed} />
+          ) : (
+            <span className="text-label-sm font-label-sm-strong! text-text-gray-primary">
+              {formatMatchPercent(overallMatchPercent(row.original))}
+            </span>
+          )}
+        </div>
+      );
+    },
   },
   {
     accessorKey: 'status.label',
@@ -108,6 +121,7 @@ export const userColumns: ColumnDef<Application>[] = [
                 View Details
               </Link>
             </DropdownMenuItem>
+            <AssessMenuItem application={row.original} />
           </DropdownMenuContent>
         </DropdownMenu>
       );
@@ -115,8 +129,15 @@ export const userColumns: ColumnDef<Application>[] = [
   },
 ];
 export default function ApplicantListsView({ jobId }: { jobId: string }) {
+  const [notAssessedOnly, setNotAssessedOnly] = useState(false);
+
+  // waiting ones are read oldest first, the order they get assessed in
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
-    useInfiniteApplications({ jobId, sort: '-matchScore' });
+    useInfiniteApplications(
+      notAssessedOnly
+        ? { jobId, sort: 'createdAt', assessmentStatus: NOT_ASSESSED_FILTER }
+        : { jobId, sort: '-matchScore' },
+    );
 
   const applications = data?.pages.flatMap((page) => page.docs) ?? [];
 
@@ -139,28 +160,43 @@ export default function ApplicantListsView({ jobId }: { jobId: string }) {
   );
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border-gray-primary">
-      <div
-        onScroll={handleScroll}
-        className="max-h-[calc(100vh-320px)] overflow-y-auto space-y-spacing-4xl"
-      >
-        {isLoading ? (
-          <TableSkeleton columns={userColumns.length} rows={5} />
-        ) : (
-          <>
-            {Boolean(applications?.length) ? (
-              <DataTable columns={userColumns} data={applications} />
-            ) : (
-              <EmptyBox
-                title="No Applicants Found"
-                description="No applicants found for this job."
-              />
-            )}
-            {isFetchingNextPage && (
-              <TableSkeleton columns={userColumns.length} rows={2} />
-            )}
-          </>
-        )}
+    <div className="space-y-spacing-2xl">
+      <label className="flex w-fit items-center gap-spacing-sm cursor-pointer text-label-sm font-label-sm-strong! text-text-gray-secondary">
+        <Switch
+          checked={notAssessedOnly}
+          onCheckedChange={setNotAssessedOnly}
+          className=" bg-bg-gray-soft-quaternary data-[state=checked]:bg-bg-brand-solid-primary"
+        />
+        Not assessed only
+      </label>
+      <div className="overflow-hidden rounded-2xl border border-border-gray-primary">
+        <div
+          onScroll={handleScroll}
+          className="max-h-[calc(100vh-360px)] overflow-y-auto space-y-spacing-4xl"
+        >
+          {isLoading ? (
+            <TableSkeleton columns={userColumns.length} rows={5} />
+          ) : (
+            <>
+              {Boolean(applications?.length) ? (
+                <DataTable columns={userColumns} data={applications} />
+              ) : notAssessedOnly ? (
+                <EmptyBox
+                  title="Nothing Waiting"
+                  description="Every applicant for this job has been assessed."
+                />
+              ) : (
+                <EmptyBox
+                  title="No Applicants Found"
+                  description="No applicants found for this job."
+                />
+              )}
+              {isFetchingNextPage && (
+                <TableSkeleton columns={userColumns.length} rows={2} />
+              )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

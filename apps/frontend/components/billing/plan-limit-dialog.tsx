@@ -43,7 +43,9 @@ export function PlanLimitDialog({
           </div>
           <AlertDialogTitle className="text-label-lg font-label-lg-strong! text-text-gray-primary">
             {limit.tier === PLAN_TIER.PAYG && limit.limit === 0
-              ? 'Choose a plan or buy a Single pass'
+              ? limit.key === 'aiAssessmentsPerMonth'
+                ? 'Choose a plan'
+                : 'Choose a plan or buy a Single pass'
               : 'Upgrade your plan to continue'}
           </AlertDialogTitle>
           <AlertDialogDescription className="text-body-sm text-text-gray-tertiary">

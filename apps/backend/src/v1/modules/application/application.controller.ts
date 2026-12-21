@@ -23,6 +23,7 @@ import { statusRoleScopedSecurityQuery } from "../status/status.query";
 import { runCursorList } from "../../../common/query";
 import { toApplicationResponse, toApplicationResponseList } from "./application.dto";
 import { enqueueApplicationRanking } from "../../../queue/applicationRankingQueue";
+import * as assessService from "./ranking/assess.service";
 
 const caslFieldOptions = {
   fieldsFrom: (rule: { fields?: string[] }) => rule.fields || ALL_APPLICATION_FIELDS,
@@ -357,6 +358,42 @@ export const moveItemOnBoard = async ({ req }: ControllerParams) => {
   });
 };
 
+/** Sends one application that was skipped for the monthly limit for assessment. */
+export const assess = async ({ req }: ControllerParams) => {
+  const ability = new ApplicationAbilityBuilder(req.session).getAbility();
+
+  const application = await applicationService.getOne({ query: { _id: req.params.id } });
+
+  if (!application || !ability.can(AbilityAction.Update, new ApplicationAuthZEntity(application))) {
+    throw new UnauthorizedException("You do not have permission to assess this application.");
+  }
+
+  return new ApiResponse({
+    message: "Application queued for assessment.",
+    statusCode: StatusCodes.ACCEPTED,
+    data: await assessService.assessApplication(application),
+    fieldName: "assessment",
+  });
+};
+
+/** Sends a job's applications that were skipped for the monthly limit for assessment, as many as the allowance has left. */
+export const assessWaiting = async ({ req }: ControllerParams) => {
+  const ability = new ApplicationAbilityBuilder(req.session).getAbility();
+
+  const job = await assessService.findJobForAssessment(req.body.jobId);
+
+  if (!job || !ability.can(AbilityAction.Update, new ApplicationAuthZEntity({ tenantId: String(job.tenantId) }))) {
+    throw new UnauthorizedException("You do not have permission to assess this job's applications.");
+  }
+
+  return new ApiResponse({
+    message: "Applications queued for assessment.",
+    statusCode: StatusCodes.ACCEPTED,
+    data: await assessService.assessWaitingApplications(job),
+    fieldName: "assessment",
+  });
+};
+
 /**
  * Aggregates for the recruiter's job overview tab. Counts are taken over the
  * applications this caller may read, so a job they don't own reads as empty.
@@ -384,6 +421,7 @@ export const overview = async ({ req }: ControllerParams) => {
     tz,
     statusQuery: canReadStages ? statusRoleScopedSecurityQuery(statusAbility) : null,
     includeMatchScore: ability.can(AbilityAction.Read, ApplicationAuthZEntity, "matchScore"),
+    includeNotAssessed: ability.can(AbilityAction.Read, ApplicationAuthZEntity, "assessmentStatus"),
   });
 
   return new ApiResponse({

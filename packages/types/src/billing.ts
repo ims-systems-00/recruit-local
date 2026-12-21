@@ -98,6 +98,8 @@ export interface Entitlements {
   singlePassEndsAt: string | null;
   /** Start of this month's allowances, on the plan's start day each month. Null without a paid plan. */
   usagePeriodStart: string | null;
+  /** When this month's allowances reset. Null without a paid plan. */
+  usagePeriodEnd: string | null;
   limits: PlanLimits;
   /** Keys of live features the tier includes. Coming-soon features never appear here. */
   features: string[];

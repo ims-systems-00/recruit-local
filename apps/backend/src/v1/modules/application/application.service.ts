@@ -630,6 +630,7 @@ export const getOverview = async ({
   tz,
   statusQuery,
   includeMatchScore,
+  includeNotAssessed,
 }: IApplicationOverviewParams): Promise<JobOverviewResponseDto> => {
   const days = OVERVIEW_RANGE_DAYS[range];
   const now = new Date();
@@ -651,25 +652,33 @@ export const getOverview = async ({
           { $match: { _at: { $gte: periodStart } } },
           { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$_at", timezone: tz } }, n: { $sum: 1 } } },
         ],
-        byStatus: statusQuery ? [{ $group: { _id: "$statusId", n: { $sum: 1 } } }] : [{ $limit: 0 }],
-        matchBands: includeMatchScore
-          ? [
-              {
-                $group: {
-                  _id: {
-                    $switch: {
-                      branches: [
-                        { case: { $gte: ["$matchScore", MATCH_SCORE_BAND_FLOORS.strong] }, then: "strong" },
-                        { case: { $gte: ["$matchScore", MATCH_SCORE_BAND_FLOORS.good] }, then: "good" },
-                      ],
-                      default: "weak",
+        // mongo rejects $limit: 0, so facets the caller can't see are left out
+        ...(statusQuery ? { byStatus: [{ $group: { _id: "$statusId", n: { $sum: 1 } } }] } : {}),
+        ...(includeMatchScore
+          ? {
+              matchBands: [
+                // not assessed means no real score, don't call it weak
+                { $match: { assessmentStatus: { $exists: false } } },
+                {
+                  $group: {
+                    _id: {
+                      $switch: {
+                        branches: [
+                          { case: { $gte: ["$matchScore", MATCH_SCORE_BAND_FLOORS.strong] }, then: "strong" },
+                          { case: { $gte: ["$matchScore", MATCH_SCORE_BAND_FLOORS.good] }, then: "good" },
+                        ],
+                        default: "weak",
+                      },
                     },
+                    n: { $sum: 1 },
                   },
-                  n: { $sum: 1 },
                 },
-              },
-            ]
-          : [{ $limit: 0 }],
+              ],
+            }
+          : {}),
+        ...(includeNotAssessed
+          ? { notAssessed: [{ $match: { assessmentStatus: { $exists: true } } }, ...countStage] }
+          : {}),
       },
     },
   ]);
@@ -734,5 +743,6 @@ export const getOverview = async ({
     daily,
     stages,
     matchScore,
+    notAssessed: includeNotAssessed ? count(facets.notAssessed) : null,
   };
 };

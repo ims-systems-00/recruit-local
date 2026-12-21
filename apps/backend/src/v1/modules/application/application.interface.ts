@@ -57,4 +57,5 @@ export interface IApplicationOverviewParams {
   /** Security scope for the job's board columns; `null` leaves `stages` out. */
   statusQuery: Record<string, unknown> | null;
   includeMatchScore: boolean;
+  includeNotAssessed: boolean;
 }

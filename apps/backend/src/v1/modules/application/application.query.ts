@@ -1,6 +1,6 @@
 import { omit } from "lodash";
 import { PipelineStage } from "mongoose";
-import { eq, ListQuerySpec, projectQuery, range } from "../../../common/query";
+import { eq, ListQuerySpec, oneOf, projectQuery, range } from "../../../common/query";
 import { IApplicationDoc, Application } from "../../../models";
 import { accessibleBy } from "@casl/mongoose";
 import { AbilityAction } from "../../../types/ability";
@@ -256,6 +256,7 @@ export const applicationListQuerySpec: ListQuerySpec = {
     statusId: eq("statusId"),
     reference: eq("reference"),
     matchScore: range("matchScore"),
+    assessmentStatus: oneOf("assessmentStatus"),
   },
   sortable: ["createdAt", "updatedAt", "matchScore", "rank"],
   defaultSort: "-createdAt",

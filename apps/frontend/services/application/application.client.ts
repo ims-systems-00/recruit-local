@@ -20,6 +20,8 @@ import {
   restoreApplication,
   moveApplicationToColumn,
   getJobOverview,
+  assessApplication,
+  assessWaitingApplications,
 } from './application.server';
 import type {
   ApplicationCreateInput,
@@ -31,8 +33,12 @@ import type {
   JobOverview,
   JobOverviewRange,
   ApplicationFiles,
+  AssessApplicationsResult,
 } from './application.type';
 import { useRouter } from 'next/navigation';
+import moment from 'moment';
+import type { PlanLimitErrorData } from '@rl/types';
+import { billingKeys, planLimitFrom } from '@/services/billing';
 
 // --- QUERY KEYS ---
 export const applicationKeys = {
@@ -339,5 +345,74 @@ export function useRestoreApplication() {
   return {
     restoreApplication: mutation.mutateAsync,
     isLoading: mutation.isPending,
+  };
+}
+
+// scores land once the ranking queue has run, so look again a little later
+export const ASSESS_REFRESH_DELAYS_MS = [3_000, 15_000];
+
+const assessedMessage = ({
+  queued,
+  stillWaiting,
+  resetsAt,
+}: AssessApplicationsResult): string => {
+  if (!queued) return 'Nothing is waiting to be assessed.';
+  const sent = `${queued} sent for assessment.`;
+  if (!stillWaiting) return sent;
+  const resets = resetsAt
+    ? ` – your allowance resets on ${moment(resetsAt).format('D MMM')}`
+    : '';
+  return `${sent} ${stillWaiting} still waiting${resets}.`;
+};
+
+/** Sends one waiting application, or a job's whole backlog, for assessment. */
+export function useAssessApplications({
+  onPlanLimit,
+}: {
+  /** Shows the upgrade prompt instead of a toast. */
+  onPlanLimit?: (limit: PlanLimitErrorData, message: string) => void;
+} = {}) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: (target: { applicationId: string } | { jobId: string }) =>
+      'applicationId' in target
+        ? assessApplication(target.applicationId)
+        : assessWaitingApplications(target.jobId),
+  });
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: applicationKeys.all });
+    queryClient.invalidateQueries({ queryKey: billingKeys.usage() });
+  };
+
+  const run = async (
+    target: { applicationId: string } | { jobId: string },
+  ): Promise<boolean> => {
+    try {
+      const response = await mutation.mutateAsync(target);
+      const limit = planLimitFrom(response);
+
+      if (limit && onPlanLimit) {
+        onPlanLimit(limit, response.message ?? '');
+        return false;
+      }
+      if (!response.success) {
+        toast.error(response.message);
+        return false;
+      }
+
+      toast.success(assessedMessage(response.data));
+      refresh();
+      ASSESS_REFRESH_DELAYS_MS.forEach((ms) => setTimeout(refresh, ms));
+      return response.data.queued > 0;
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to assess applications');
+      return false;
+    }
+  };
+
+  return {
+    assessApplication: (applicationId: string) => run({ applicationId }),
+    assessWaiting: (jobId: string) => run({ jobId }),
   };
 }

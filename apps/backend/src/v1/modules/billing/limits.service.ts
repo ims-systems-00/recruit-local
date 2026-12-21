@@ -129,6 +129,22 @@ export const enforceLimit = async <T>(
   });
 };
 
+/** Throws the usual PlanLimitException unless adding more units fits the limit. Writes nothing. */
+export const assertWithinLimit = (
+  tenantId: TenantId,
+  key: PlanLimitKey,
+  options: { adding?: number; now?: Date } = {}
+): Promise<void> => enforceLimit(tenantId, key, async () => undefined, options);
+
+/** What's left of one limit right now, with the entitlements it was worked out from. Null = no cap. */
+export const getRemaining = async (tenantId: TenantId, key: PlanLimitKey, { now = new Date() }: { now?: Date } = {}) => {
+  const definition = definitionOf(key);
+  const entitlements = await getEntitlements(tenantId, now);
+  const limit = definition.limit(entitlements);
+  const remaining = limit === null ? null : Math.max(0, limit - (await definition.count(tenantId, entitlements)));
+  return { remaining, entitlements };
+};
+
 /** Current use against every enforced limit, for the frontend's counters. */
 export const getUsage = async (tenantId: TenantId, { now = new Date() }: { now?: Date } = {}): Promise<PlanUsageDto> => {
   const entitlements = await getEntitlements(tenantId, now);

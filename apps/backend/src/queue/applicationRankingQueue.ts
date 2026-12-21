@@ -7,6 +7,8 @@ export interface ApplicationRankingData {
   applicationId: string;
   /** Take it from the tenant's monthly AI assessments. Missing on jobs queued before the limit existed. */
   charge?: boolean;
+  /** Missing on jobs queued before it existed, which were all new applications. */
+  seedRank?: boolean;
 }
 
 /**
@@ -15,22 +17,29 @@ export interface ApplicationRankingData {
  * change long after the application landed — both are reasons the score is
  * computed here rather than inline.
  *
- * Only new applications come through here, so `rank` is seeded from the score
- * and the board opens best-match-first. The result, with the matchers' full
+ * A new application gets `rank` seeded from the score, so the board opens
+ * best-match-first; a late assessment leaves it alone. The result, with the matchers' full
  * details, is the job's `returnvalue`, visible on the board at /admin/queues.
  */
 export const applicationRankingQueue = new ReusableQueue<ApplicationRankingData>(
   "application-ranking-queue",
   (job: BullJob<ApplicationRankingData>) =>
-    rankApplication(job.data.applicationId, { seedRank: true, charge: job.data.charge ?? false })
+    rankApplication(job.data.applicationId, {
+      seedRank: job.data.seedRank ?? true,
+      charge: job.data.charge ?? false,
+    })
 );
 
-/** Fire-and-forget: score one application. Ignores invalid ids. */
+/** Fire-and-forget: score one application. Skips invalid ids and one already queued. */
 export const enqueueApplicationRanking = (
   applicationId: unknown,
-  { charge }: { charge: boolean }
+  { charge, seedRank = true }: { charge: boolean; seedRank?: boolean }
 ): Promise<unknown> => {
   const id = String(applicationId ?? "");
   if (!Types.ObjectId.isValid(id)) return Promise.resolve();
-  return applicationRankingQueue.addJob("application-ranking", { applicationId: id, charge });
+  return applicationRankingQueue.addJob(
+    "application-ranking",
+    { applicationId: id, charge, seedRank },
+    { deduplication: { id: `application-ranking:${id}` } }
+  );
 };
