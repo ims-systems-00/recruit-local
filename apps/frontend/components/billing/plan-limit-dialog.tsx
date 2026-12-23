@@ -58,8 +58,7 @@ export function PlanLimitDialog({
           </AlertDialogDescription>
           {limit.limit !== null && limit.limit > 0 && (
             <p className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
-              {limit.used} of {limit.limit} {PLAN_LIMIT_LABELS[limit.key]}{' '}
-              used
+              {limit.used} of {limit.limit} {PLAN_LIMIT_LABELS[limit.key]} used
             </p>
           )}
           {!canManage && (
@@ -100,7 +99,8 @@ export function usePlanLimitPrompt() {
   const [prompt, setPrompt] = useState<PlanLimitPrompt | null>(null);
 
   const showPlanLimit = useCallback(
-    (limit: PlanLimitErrorData, message: string) => setPrompt({ limit, message }),
+    (limit: PlanLimitErrorData, message: string) =>
+      setPrompt({ limit, message }),
     [],
   );
 
