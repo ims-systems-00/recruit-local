@@ -293,24 +293,6 @@ export default function UsageTabView({
           </p>
         </div>
 
-        <div className="rounded-xl border border-border-gray-secondary bg-bg-white px-spacing-2xl py-spacing-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-spacing-md">
-          <div className="flex items-start sm:items-center gap-spacing-md">
-            <AlertCircle className="size-4 text-fg-warning shrink-0 mt-0.5 sm:mt-0" />
-            <p className="text-body-xs text-text-gray-tertiary">
-              <span className="font-label-xs-strong! text-text-gray-primary">
-                Use them by 4 April 2027 (in 11 months).
-              </span>{' '}
-              Unused credits are lost after that.
-            </p>
-          </div>
-          <Link
-            href="/recruiter/upgrade-plan/plan-limits"
-            className="text-label-xs font-label-xs-strong! text-text-brand-primary hover:underline shrink-0"
-          >
-            Buy more credits
-          </Link>
-        </div>
-
         <AllowanceSectionGrid
           items={boughtCredits}
           onActionClick={onBuyAssessments}
