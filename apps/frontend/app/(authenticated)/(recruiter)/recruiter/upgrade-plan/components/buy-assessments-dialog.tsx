@@ -49,7 +49,8 @@ export default function BuyAssessmentsDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { pricing, isLoading: isPricingLoading } = usePricing();
-  const packs = pricing?.assessmentPacks.filter((pack) => pack.purchasable) ?? [];
+  const packs =
+    pricing?.assessmentPacks.filter((pack) => pack.purchasable) ?? [];
   const [selected, setSelected] = useState<BILLING_PRICE_CODE | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [termsChecked, setTermsChecked] = useState(false);
@@ -65,7 +66,8 @@ export default function BuyAssessmentsDialog({
   const { startCheckout, isPending } = useStartCheckout();
 
   const currency = pricing?.currency ?? 'gbp';
-  const money = (pence: number) => formatPence(pence, { currency, fixed: true });
+  const money = (pence: number) =>
+    formatPence(pence, { currency, fixed: true });
   const termsVersion = quote?.terms.version ?? null;
 
   const handleOpenChange = (next: boolean) => {
@@ -91,7 +93,8 @@ export default function BuyAssessmentsDialog({
   };
 
   const renderBody = () => {
-    if (isPricingLoading || isQuoteLoading) return <PlanChangePreviewSkeleton />;
+    if (isPricingLoading || isQuoteLoading)
+      return <PlanChangePreviewSkeleton />;
 
     if (!packs.length) {
       return (

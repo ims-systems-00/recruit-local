@@ -79,7 +79,11 @@ export function PlanLimitDialog({
               className="cursor-pointer flex-1 h-10 rounded-lg text-label-sm font-label-sm-strong! text-text-white bg-bg-brand-solid-primary"
             >
               <Link
-                href={isAssessments ? BUY_ASSESSMENTS_HREF : '/recruiter/upgrade-plan'}
+                href={
+                  isAssessments
+                    ? BUY_ASSESSMENTS_HREF
+                    : '/recruiter/upgrade-plan'
+                }
               >
                 {isAssessments ? 'Buy assessments' : 'View plans'}
               </Link>
