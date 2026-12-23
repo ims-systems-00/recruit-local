@@ -35,7 +35,8 @@ const billingAssessmentPackSchema = new Schema<IBillingAssessmentPackDoc>(
 );
 
 billingAssessmentPackSchema.index({ checkoutId: 1 }, { unique: true });
-billingAssessmentPackSchema.index({ tenantId: 1, remaining: 1, purchasedAt: 1 });
+// matches the oldest-first sort when a pack is used
+billingAssessmentPackSchema.index({ tenantId: 1, purchasedAt: 1, _id: 1 });
 
 export const BillingAssessmentPack = model<IBillingAssessmentPackDoc, IBillingAssessmentPackModel>(
   modelNames.BILLING_ASSESSMENT_PACK,

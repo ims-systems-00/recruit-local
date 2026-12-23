@@ -128,7 +128,7 @@ export const taxRateIdFor = async (stripe: Stripe) => {
 
 const withSessionId = (url: string) => `${url}${url.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}`;
 
-// a second open session could be paid too and start a second subscription; packs can be bought side by side
+// a second open session could be paid too and start a second subscription
 const expireOpenCheckouts = async (stripe: Stripe, tenantId: string) => {
   const open = await BillingCheckout.find({ tenantId, status: CHECKOUT_STATUS.OPEN }).lean();
   const plansAndPasses = open.filter((checkout) => !isAssessmentPack(checkout.priceCode));

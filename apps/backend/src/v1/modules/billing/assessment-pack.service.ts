@@ -7,11 +7,8 @@ import { ASSESSMENT_PACKS } from "./billing.config";
 export const findAssessmentPack = (priceCode: BILLING_PRICE_CODE | null | undefined) =>
   ASSESSMENT_PACKS.find((pack) => pack.priceCode === priceCode) ?? null;
 
-/** Assessments in one pack of this price, or null when it isn't a pack. */
-export const packSize = (priceCode: BILLING_PRICE_CODE | null | undefined) =>
-  findAssessmentPack(priceCode)?.assessments ?? null;
-
-export const isAssessmentPack = (priceCode: BILLING_PRICE_CODE | null | undefined) => packSize(priceCode) !== null;
+export const isAssessmentPack = (priceCode: BILLING_PRICE_CODE | null | undefined) =>
+  findAssessmentPack(priceCode) !== null;
 
 /** Assessments a pack checkout added, or null until it's paid. */
 export const assessmentsFromCheckout = async (checkoutId: string | Types.ObjectId) => {
@@ -54,7 +51,7 @@ export const grantAssessmentPack = async (stripeSessionId: string, now: Date, se
   }).session(session);
   if (!checkout) return;
 
-  const assessments = packSize(checkout.priceCode)! * (checkout.quantity ?? 1);
+  const assessments = findAssessmentPack(checkout.priceCode)!.assessments * (checkout.quantity ?? 1);
   await BillingAssessmentPack.updateOne(
     { checkoutId: checkout._id },
     {

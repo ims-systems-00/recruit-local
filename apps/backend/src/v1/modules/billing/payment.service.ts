@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { ClientSession } from "mongoose";
-import { PAYMENT_STATUS, PAYMENT_TYPE, SUBSCRIPTION_STATUS } from "@rl/types";
+import { BILLING_PRICE_CODE, PAYMENT_STATUS, PAYMENT_TYPE, SUBSCRIPTION_STATUS } from "@rl/types";
 import { logger } from "../../../common/helper/logger";
 import { BillingSubscription } from "../../../models/billing-subscription.model";
 import { CataloguePrice } from "../../../models/catalogue-price.model";
@@ -22,6 +22,12 @@ const nextPaymentStatus = (current: PAYMENT_STATUS | undefined, outcome: Invoice
   return outcome === "paid" ? PAYMENT_STATUS.PAID : PAYMENT_STATUS.FAILED;
 };
 
+const paymentTypeFor = (stripeSubscriptionId: string | null, priceCode?: BILLING_PRICE_CODE | null) => {
+  if (stripeSubscriptionId) return PAYMENT_TYPE.SUBSCRIPTION;
+  if (isAssessmentPack(priceCode)) return PAYMENT_TYPE.AI_ASSESSMENTS;
+  return PAYMENT_TYPE.ADVERT;
+};
+
 /** Records an invoice as a payment and re-syncs its subscription; a failure starts the grace period once. */
 export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now: Date, outcome: InvoiceOutcome) => {
   const invoice = await stripe.invoices.retrieve(invoiceId, { expand: ["payments"] });
@@ -40,11 +46,6 @@ export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now:
 
   const linePriceId = idOf(invoice.lines.data[0]?.pricing?.price_details?.price);
   const price = linePriceId ? await CataloguePrice.findOne({ stripePriceId: linePriceId }).lean() : null;
-  const paymentType = stripeSubscriptionId
-    ? PAYMENT_TYPE.SUBSCRIPTION
-    : isAssessmentPack(price?.priceCode)
-      ? PAYMENT_TYPE.AI_ASSESSMENTS
-      : PAYMENT_TYPE.ADVERT;
   const stripePayment = invoice.payments?.data.find((p) => p.status === "paid") ?? invoice.payments?.data[0];
   const paymentIntentId = idOf(stripePayment?.payment.payment_intent);
   const chargeId = idOf(stripePayment?.payment.charge);
@@ -68,7 +69,7 @@ export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now:
         {
           $set: {
             tenantId,
-            type: paymentType,
+            type: paymentTypeFor(stripeSubscriptionId, price?.priceCode),
             status: nextPaymentStatus(existing?.status, outcome),
             currency: invoice.currency,
             netAmount,
