@@ -16,6 +16,7 @@ import {
 import { ApplicationAbilityBuilder, ApplicationAuthZEntity } from "@rl/authz";
 import { useTestDb } from "../helpers/db";
 import { Application } from "../../src/models/application.model";
+import { BillingAssessmentPack } from "../../src/models/billing-assessment-pack.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
 import { BillingUsage } from "../../src/models/billing-usage.model";
 import { Job } from "../../src/models/job.model";
@@ -119,6 +120,24 @@ describe("assessing applications skipped for the monthly limit", () => {
         resetsAt: addMonths(PERIOD_START, 1).toISOString(),
       });
       expect(queuedIds()).toEqual(ids.slice(0, 30).map(String));
+    });
+
+    it("counts bought packs once the month is used up", async () => {
+      await useAssessments(tenantId, 100);
+      await BillingAssessmentPack.create({
+        tenantId,
+        checkoutId: new Types.ObjectId(),
+        priceCode: BILLING_PRICE_CODE.AI_ASSESSMENTS_100,
+        assessments: 100,
+        remaining: 3,
+        purchasedAt: new Date(),
+      });
+      const job = await createJob(tenantId);
+      for (let i = 0; i < 5; i++) await apply(job);
+
+      const result = await assessWaitingApplications(job);
+
+      expect(result).toMatchObject({ queued: 3, stillWaiting: 2 });
     });
 
     it("queues them without moving the card and charges each one", async () => {

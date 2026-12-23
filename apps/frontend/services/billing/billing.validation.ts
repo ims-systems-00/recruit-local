@@ -1,5 +1,6 @@
 import * as yup from 'yup';
 import { BILLING_PRICE_CODE } from '@rl/types';
+import { MAX_PACKS_PER_CHECKOUT } from './billing.format';
 
 const priceCode = yup
   .mixed<BILLING_PRICE_CODE>()
@@ -13,10 +14,21 @@ const acceptTerms = yup
 
 const termsVersion = yup.string().max(100).required('Terms version is required');
 
+// only assessment packs go above 1, the backend checks which
+const quantity = yup
+  .number()
+  .integer()
+  .min(1)
+  .max(MAX_PACKS_PER_CHECKOUT)
+  .optional();
+
 export const priceCodeSchema = yup.object({ priceCode });
+
+export const checkoutQuoteSchema = yup.object({ priceCode, quantity });
 
 export const checkoutSchema = yup.object({
   priceCode,
+  quantity,
   acceptTerms,
   termsVersion,
   paymentMethod: yup

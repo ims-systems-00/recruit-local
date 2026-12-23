@@ -1,15 +1,24 @@
 import Joi from "joi";
 import { BILLING_PRICE_CODE, FEATURE_STATUS } from "@rl/types";
+import { ASSESSMENT_PACKS, MAX_PACKS_PER_CHECKOUT } from "./billing.config";
 
 const priceCode = Joi.string()
   .valid(...Object.values(BILLING_PRICE_CODE))
   .required()
   .label("Price code");
 
-export const checkoutQuoteBodySchema = Joi.object({ priceCode });
+// only assessment packs can be bought more than once in a checkout
+const quantity = Joi.when("priceCode", {
+  is: Joi.valid(...ASSESSMENT_PACKS.map((pack) => pack.priceCode)),
+  then: Joi.number().integer().min(1).max(MAX_PACKS_PER_CHECKOUT).default(1),
+  otherwise: Joi.number().valid(1).default(1),
+}).label("Quantity");
+
+export const checkoutQuoteBodySchema = Joi.object({ priceCode, quantity });
 
 export const checkoutBodySchema = Joi.object({
   priceCode,
+  quantity,
   acceptTerms: Joi.boolean()
     .valid(true)
     .required()

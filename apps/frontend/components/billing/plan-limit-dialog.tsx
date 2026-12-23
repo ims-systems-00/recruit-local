@@ -13,7 +13,11 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { PLAN_LIMIT_LABELS, useCanManageBilling } from '@/services/billing';
+import {
+  BUY_ASSESSMENTS_HREF,
+  PLAN_LIMIT_LABELS,
+  useCanManageBilling,
+} from '@/services/billing';
 
 export type PlanLimitPrompt = { limit: PlanLimitErrorData; message: string };
 
@@ -25,6 +29,7 @@ export function PlanLimitDialog({
   onClose: () => void;
 }) {
   const canManage = useCanManageBilling();
+  const isAssessments = limit.key === 'aiAssessmentsPerMonth';
 
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
@@ -42,11 +47,11 @@ export function PlanLimitDialog({
             <Gauge className="text-others-brand-dark" />
           </div>
           <AlertDialogTitle className="text-label-lg font-label-lg-strong! text-text-gray-primary">
-            {limit.tier === PLAN_TIER.PAYG && limit.limit === 0
-              ? limit.key === 'aiAssessmentsPerMonth'
-                ? 'Choose a plan'
-                : 'Choose a plan or buy a Single pass'
-              : 'Upgrade your plan to continue'}
+            {isAssessments
+              ? 'Get more AI assessments'
+              : limit.tier === PLAN_TIER.PAYG && limit.limit === 0
+                ? 'Choose a plan or buy a Single pass'
+                : 'Upgrade your plan to continue'}
           </AlertDialogTitle>
           <AlertDialogDescription className="text-body-sm text-text-gray-tertiary">
             {message}
@@ -59,7 +64,8 @@ export function PlanLimitDialog({
           )}
           {!canManage && (
             <p className="text-body-sm text-text-gray-tertiary">
-              Only your organisation admin can change the plan.
+              Only your organisation admin can{' '}
+              {isAssessments ? 'buy assessments or ' : ''}change the plan.
             </p>
           )}
         </AlertDialogHeader>
@@ -72,7 +78,11 @@ export function PlanLimitDialog({
               asChild
               className="cursor-pointer flex-1 h-10 rounded-lg text-label-sm font-label-sm-strong! text-text-white bg-bg-brand-solid-primary"
             >
-              <Link href="/recruiter/upgrade-plan">View plans</Link>
+              <Link
+                href={isAssessments ? BUY_ASSESSMENTS_HREF : '/recruiter/upgrade-plan'}
+              >
+                {isAssessments ? 'Buy assessments' : 'View plans'}
+              </Link>
             </Button>
           )}
         </AlertDialogFooter>

@@ -6,6 +6,7 @@ import { BillingSubscription } from "../../../models/billing-subscription.model"
 import { CataloguePrice } from "../../../models/catalogue-price.model";
 import { Payment } from "../../../models/payment.model";
 import { getGracePeriodDays } from "./billing.config";
+import { isAssessmentPack } from "./assessment-pack.service";
 import { invoiceTaxAmount } from "./billing.dto";
 import { addDays, fromUnix, idOf } from "./billing.utils";
 import { prepareSubscriptionSync, resolveTenantId, retrieveSubscription } from "./subscription-sync.service";
@@ -39,6 +40,11 @@ export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now:
 
   const linePriceId = idOf(invoice.lines.data[0]?.pricing?.price_details?.price);
   const price = linePriceId ? await CataloguePrice.findOne({ stripePriceId: linePriceId }).lean() : null;
+  const paymentType = stripeSubscriptionId
+    ? PAYMENT_TYPE.SUBSCRIPTION
+    : isAssessmentPack(price?.priceCode)
+      ? PAYMENT_TYPE.AI_ASSESSMENTS
+      : PAYMENT_TYPE.ADVERT;
   const stripePayment = invoice.payments?.data.find((p) => p.status === "paid") ?? invoice.payments?.data[0];
   const paymentIntentId = idOf(stripePayment?.payment.payment_intent);
   const chargeId = idOf(stripePayment?.payment.charge);
@@ -62,7 +68,7 @@ export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now:
         {
           $set: {
             tenantId,
-            type: stripeSubscriptionId ? PAYMENT_TYPE.SUBSCRIPTION : PAYMENT_TYPE.ADVERT,
+            type: paymentType,
             status: nextPaymentStatus(existing?.status, outcome),
             currency: invoice.currency,
             netAmount,

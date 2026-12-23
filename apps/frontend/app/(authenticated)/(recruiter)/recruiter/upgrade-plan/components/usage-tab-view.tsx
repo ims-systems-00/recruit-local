@@ -15,6 +15,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { useUsage } from '@/services/billing';
 import {
   BOUGHT_CREDITS,
   MONTHLY_ALLOWANCES,
@@ -37,12 +38,14 @@ function AllowanceSectionGrid({
   emptyDescription,
   emptyActionLabel,
   emptyActionHref,
+  onActionClick,
 }: {
   items: UsageAllowanceItem[];
   emptyTitle: string;
   emptyDescription: string;
   emptyActionLabel: string;
   emptyActionHref: string;
+  onActionClick?: (item: UsageAllowanceItem) => void;
 }) {
   if (items.length === 0) {
     return (
@@ -58,18 +61,50 @@ function AllowanceSectionGrid({
   return (
     <div className={getCardGridClass(items.length)}>
       {items.map((item) => (
-        <UsageAllowanceCard key={item.id} item={item} />
+        <UsageAllowanceCard
+          key={item.id}
+          item={item}
+          onActionClick={onActionClick}
+        />
       ))}
     </div>
   );
 }
 
+// the pack total isn't tracked here, so the card shows what's left
+const extraAssessmentsCard = (
+  remaining: number,
+  canBuy: boolean,
+): UsageAllowanceItem => ({
+  id: 'extra-ai-assessments',
+  title: 'Extra AI assessments',
+  status: remaining === 0 ? 'none_left' : 'enough_left',
+  remaining,
+  remainingUnit: 'Left',
+  used: 0,
+  total: 0,
+  usedLabel: 'Used after your monthly allowance',
+  actionLabel: canBuy ? 'Buy more' : 'Ask your admin',
+});
+
+/** onBuyAssessments is left out for people who can't buy. */
 export default function UsageTabView({
   subscription,
+  onBuyAssessments,
 }: {
   subscription: SubscriptionDto;
+  onBuyAssessments?: () => void;
 }) {
   const [attentionOpen, setAttentionOpen] = useState(true);
+  const { usage } = useUsage();
+  const extraAssessments = usage?.aiAssessmentsPerMonth?.extraRemaining;
+  const boughtCredits =
+    extraAssessments === undefined
+      ? BOUGHT_CREDITS
+      : [
+          extraAssessmentsCard(extraAssessments, !!onBuyAssessments),
+          ...BOUGHT_CREDITS,
+        ];
 
   const planDisplayName = subscription.name.toLowerCase().includes('plan')
     ? subscription.name
@@ -277,7 +312,8 @@ export default function UsageTabView({
         </div>
 
         <AllowanceSectionGrid
-          items={BOUGHT_CREDITS}
+          items={boughtCredits}
+          onActionClick={onBuyAssessments}
           emptyTitle="You have no Bought credits yet"
           emptyDescription="Add smaller extras like social promotion or job board distribution without changing your plan. You can remove them any time."
           emptyActionLabel="Browse Credits"

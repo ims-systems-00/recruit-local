@@ -13,6 +13,7 @@ export enum BILLING_PRODUCT_CODE {
   SILVER = 'RL-SI',
   GOLD = 'RL-GO',
   ENTERPRISE = 'RL-ENT',
+  AI_ASSESSMENTS = 'RL-AI',
 }
 
 /** Also used as the Stripe price lookup_key. */
@@ -21,6 +22,8 @@ export enum BILLING_PRICE_CODE {
   BRONZE_ANNUAL = 'RL-BR-A',
   SILVER_ANNUAL = 'RL-SI-A',
   GOLD_ANNUAL = 'RL-GO-A',
+  AI_ASSESSMENTS_100 = 'RL-AI-100',
+  AI_ASSESSMENTS_500 = 'RL-AI-500',
 }
 
 export enum BILLING_INTERVAL {
@@ -46,6 +49,7 @@ export enum SUBSCRIPTION_STATUS {
 export enum PAYMENT_TYPE {
   SUBSCRIPTION = 'subscription',
   ADVERT = 'advert',
+  AI_ASSESSMENTS = 'ai_assessments',
 }
 
 export enum PAYMENT_STATUS {
@@ -111,6 +115,8 @@ export type PlanLimitKey = keyof PlanLimits;
 export interface PlanLimitUsage {
   used: number;
   limit: number | null;
+  /** Bought units left on top of the limit, e.g. AI assessment packs. Only on limits that can be topped up. */
+  extraRemaining?: number;
 }
 
 /** Only limits the backend counts and enforces appear here. */
@@ -175,11 +181,22 @@ export interface PricingSingleAdvertDto {
   purchasable: boolean;
 }
 
+/** A one-off pack of extra AI assessments, used once the monthly allowance runs out. */
+export interface PricingAssessmentPackDto {
+  priceCode: BILLING_PRICE_CODE;
+  name: string;
+  assessments: number;
+  price: PricingAmountDto;
+  purchasable: boolean;
+}
+
 export interface PricingResponseDto {
   currency: string;
   tax: { displayName: string; percentage: number; pricesIncludeTax: false };
   singleAdvert: PricingSingleAdvertDto | null;
   plans: PricingPlanDto[];
+  /** Smallest first. Only packs in the catalogue appear. */
+  assessmentPacks: PricingAssessmentPackDto[];
 }
 
 /** Shown before the employer is sent to Stripe. Amounts in pence, dates ISO. */
@@ -201,6 +218,10 @@ export interface CheckoutQuoteDto {
   renewsAt: string | null;
   /** Where the Single pass will end once paid; null for plans. */
   passEndsAt: string | null;
+  /** Packs of the price being bought; the amounts cover all of them. 1 for plans and the Single pass. */
+  quantity: number;
+  /** AI assessments the checkout adds; null unless it's an assessment pack. */
+  assessments: number | null;
   minimumTermMonths: number;
   commitmentEndAt: string | null;
   terms: { version: string | null; url: string | null };
@@ -223,6 +244,8 @@ export interface CheckoutStatusDto {
   subscription: { status: SUBSCRIPTION_STATUS; tier: PLAN_TIER; currentPeriodEnd: string | null } | null;
   /** For a Single checkout: where the pass runs to, once the payment is in. */
   passEndsAt: string | null;
+  /** For a pack checkout: the AI assessments added, once the payment is in. */
+  assessments: number | null;
 }
 
 /** The tenant's plan as the billing page shows it. Dates ISO. */

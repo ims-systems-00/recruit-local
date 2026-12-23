@@ -5,6 +5,7 @@ import {
   JOBS_STATUS_ENUMS,
   PLAN_TIER,
   PlanLimitKey,
+  PlanLimitUsage,
   PlanUsageDto,
 } from "@rl/types";
 import { BillingLimitGuard } from "../../../models/billing-limit-guard.model";
@@ -14,6 +15,7 @@ import { TIER_DISPLAY_NAMES } from "./billing.config";
 import { PlanLimitException } from "./billing.errors";
 import { runInTransaction } from "./billing.utils";
 import { getEntitlements } from "./entitlement.service";
+import { packBalance } from "./assessment-pack.service";
 
 type TenantId = string | Types.ObjectId;
 
@@ -27,6 +29,8 @@ interface LimitDefinition {
   limit: (entitlements: Entitlements) => number | null;
   /** What to say when there's no paid plan. */
   noPlanMessage: (entitlements: Entitlements, limit: number) => string;
+  /** Bought units on top of the cap, used once it's reached. */
+  extraRemaining?: (tenantId: TenantId, now: Date) => Promise<number>;
 }
 
 // add a limit here, then wrap its write in enforceLimit
@@ -48,7 +52,7 @@ const LIMITS: Partial<Record<PlanLimitKey, LimitDefinition>> = {
   },
   aiAssessmentsPerMonth: {
     label: "AI assessments this month",
-    freeUp: "wait for next month's allowance",
+    freeUp: "buy extra assessments",
     // no paid plan means no period and nothing to count
     count: async (tenantId, { usagePeriodStart }, session) => {
       if (!usagePeriodStart) return 0;
@@ -56,12 +60,17 @@ const LIMITS: Partial<Record<PlanLimitKey, LimitDefinition>> = {
         tenantId,
         key: "aiAssessmentsPerMonth",
         usedAt: { $gte: new Date(usagePeriodStart) },
+        packId: null,
       })
         .session(session ?? null)
         .exec();
     },
     limit: ({ limits }) => limits.aiAssessmentsPerMonth,
-    noPlanMessage: () => "AI assessments come with a paid plan. Choose one on the Upgrade Plan page.",
+    noPlanMessage: ({ singlePassEndsAt }) =>
+      singlePassEndsAt
+        ? "You have no AI assessments left. Buy extra assessments or choose a plan on the Upgrade Plan page."
+        : "AI assessments come with a paid plan. Choose one on the Upgrade Plan page.",
+    extraRemaining: (tenantId, now) => packBalance(tenantId, { now }),
   },
 };
 
@@ -102,12 +111,19 @@ export const withLimitGuard = async <T>(
   });
 };
 
+interface EnforceOptions<T> {
+  adding?: number;
+  now?: Date;
+  /** Covers the units past the cap another way, like a bought pack. Null when it can't, which throws as usual. */
+  overLimit?: (session: ClientSession) => Promise<T | null>;
+}
+
 /** Runs work only if adding more units keeps the tenant within the limit. */
 export const enforceLimit = async <T>(
   tenantId: TenantId,
   key: PlanLimitKey,
   work: (session: ClientSession) => Promise<T>,
-  { adding = 1, now = new Date() }: { adding?: number; now?: Date } = {}
+  { adding = 1, now = new Date(), overLimit }: EnforceOptions<T> = {}
 ): Promise<T> => {
   const definition = definitionOf(key);
   const entitlements = await getEntitlements(tenantId, now);
@@ -117,6 +133,8 @@ export const enforceLimit = async <T>(
     if (limit !== null) {
       const used = await definition.count(tenantId, entitlements, session);
       if (used + adding > limit) {
+        const covered = overLimit ? await overLimit(session) : null;
+        if (covered !== null) return covered;
         throw new PlanLimitException(limitMessage(definition, entitlements, limit, used), {
           key,
           tier: entitlements.tier,
@@ -136,13 +154,18 @@ export const assertWithinLimit = (
   options: { adding?: number; now?: Date } = {}
 ): Promise<void> => enforceLimit(tenantId, key, async () => undefined, options);
 
-/** What's left of one limit right now, with the entitlements it was worked out from. Null = no cap. */
+/** What's left of one limit right now, bought units included, with the entitlements it was worked out from. Null = no cap. */
 export const getRemaining = async (tenantId: TenantId, key: PlanLimitKey, { now = new Date() }: { now?: Date } = {}) => {
   const definition = definitionOf(key);
   const entitlements = await getEntitlements(tenantId, now);
   const limit = definition.limit(entitlements);
-  const remaining = limit === null ? null : Math.max(0, limit - (await definition.count(tenantId, entitlements)));
-  return { remaining, entitlements };
+  if (limit === null) return { remaining: null, entitlements };
+
+  const [used, extra] = await Promise.all([
+    definition.count(tenantId, entitlements),
+    definition.extraRemaining?.(tenantId, now) ?? 0,
+  ]);
+  return { remaining: Math.max(0, limit - used) + extra, entitlements };
 };
 
 /** Current use against every enforced limit, for the frontend's counters. */
@@ -151,10 +174,13 @@ export const getUsage = async (tenantId: TenantId, { now = new Date() }: { now?:
   const entries = await Promise.all(
     ENFORCED_KEYS.map(async (key) => {
       const definition = definitionOf(key);
-      return [
-        key,
-        { used: await definition.count(tenantId, entitlements), limit: definition.limit(entitlements) },
-      ] as const;
+      const [used, extraRemaining] = await Promise.all([
+        definition.count(tenantId, entitlements),
+        definition.extraRemaining?.(tenantId, now),
+      ]);
+      const usage: PlanLimitUsage = { used, limit: definition.limit(entitlements) };
+      if (extraRemaining !== undefined) usage.extraRemaining = extraRemaining;
+      return [key, usage] as const;
     })
   );
   return Object.fromEntries(entries);

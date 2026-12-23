@@ -27,6 +27,7 @@ import type {
 } from './billing.type';
 import {
   cancelSubscriptionSchema,
+  checkoutQuoteSchema,
   checkoutSchema,
   checkoutSessionIdSchema,
   invoiceIdSchema,
@@ -65,9 +66,10 @@ export async function getFeatureComparison(): Promise<
 
 export async function getCheckoutQuote(
   priceCode: BILLING_PRICE_CODE,
+  quantity = 1,
 ): Promise<BillingApiResponse<CheckoutQuoteDto>> {
   try {
-    const payload = await priceCodeSchema.validate({ priceCode });
+    const payload = await checkoutQuoteSchema.validate({ priceCode, quantity });
     const res = await axiosServer.post(
       `${API_ENDPOINT}/checkout/quote`,
       payload,

@@ -10,6 +10,7 @@ import {
 } from "@rl/types";
 import { CataloguePrice, ICataloguePriceDoc } from "../../../models/catalogue-price.model";
 import {
+  ASSESSMENT_PACKS,
   BILLING_CURRENCY,
   COMPARISON_TIERS,
   getTaxRate,
@@ -74,6 +75,19 @@ export const getPricing = async (): Promise<PricingResponseDto> => {
   });
 
   const advert = prices.get(BILLING_PRICE_CODE.ADVERT);
+  const assessmentPacks = ASSESSMENT_PACKS.flatMap(({ priceCode, name, assessments }) => {
+    const price = prices.get(priceCode);
+    if (!price) return [];
+    return [
+      {
+        priceCode,
+        name,
+        assessments,
+        price: toAmount(price.unitAmount),
+        purchasable: isSellable(price),
+      },
+    ];
+  });
 
   return {
     currency: BILLING_CURRENCY,
@@ -89,6 +103,7 @@ export const getPricing = async (): Promise<PricingResponseDto> => {
         }
       : null,
     plans,
+    assessmentPacks,
   };
 };
 

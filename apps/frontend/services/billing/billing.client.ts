@@ -39,6 +39,7 @@ import {
   previewPlanChange,
   startCheckout,
 } from './billing.server';
+import { isAssessmentPack } from './billing.format';
 import type {
   CancelSubscriptionInput,
   CheckoutInput,
@@ -58,7 +59,8 @@ export const billingKeys = {
   usage: () => [...billingKeys.all, 'usage'] as const,
   invoice: (invoiceId: string) =>
     [...billingKeys.invoices(), invoiceId] as const,
-  quote: (priceCode: string) => [...billingKeys.all, 'quote', priceCode] as const,
+  quote: (priceCode: string, quantity = 1) =>
+    [...billingKeys.all, 'quote', priceCode, quantity] as const,
   checkout: (sessionId: string) =>
     [...billingKeys.all, 'checkout', sessionId] as const,
   planChangePreview: (priceCode: string) =>
@@ -209,12 +211,18 @@ export function useInvoice(invoiceId?: string | null) {
   };
 }
 
-export function useCheckoutQuote(priceCode?: BILLING_PRICE_CODE | null) {
+export function useCheckoutQuote(
+  priceCode?: BILLING_PRICE_CODE | null,
+  quantity = 1,
+) {
   const query = useQuery({
-    queryKey: billingKeys.quote(priceCode ?? ''),
+    queryKey: billingKeys.quote(priceCode ?? '', quantity),
     enabled: !!priceCode,
+    // keep the old total while a new quantity loads
+    placeholderData: (previous) =>
+      previous?.priceCode === priceCode ? previous : undefined,
     queryFn: async () => {
-      const response = await getCheckoutQuote(priceCode!);
+      const response = await getCheckoutQuote(priceCode!, quantity);
       if (!response.success) throw new Error(response.message);
       return response.data;
     },
@@ -223,6 +231,7 @@ export function useCheckoutQuote(priceCode?: BILLING_PRICE_CODE | null) {
   return {
     quote: query.data,
     isLoading: query.isLoading,
+    isPlaceholderData: query.isPlaceholderData,
     isError: query.isError,
     error: query.error,
     refetch: query.refetch,
@@ -240,6 +249,9 @@ const isCheckoutSettled = (checkout?: CheckoutStatusDto) =>
   !!checkout &&
   (checkout.status === CHECKOUT_STATUS.EXPIRED ||
     !!checkout.passEndsAt ||
+    // a pack is completed once paid, or while Bacs is still clearing
+    (isAssessmentPack(checkout.priceCode) &&
+      checkout.status === CHECKOUT_STATUS.COMPLETED) ||
     (!!checkout.subscription &&
       LIVE_STATUSES.includes(checkout.subscription.status)));
 

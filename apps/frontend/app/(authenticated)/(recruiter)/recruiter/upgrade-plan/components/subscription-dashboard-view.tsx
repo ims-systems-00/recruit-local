@@ -28,12 +28,15 @@ import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
 const laterDate = (a: string | null, b: string | null) =>
   a && b ? (new Date(a) > new Date(b) ? a : b) : (a ?? b);
 
+/** onBuyAssessments is left out for people who can't buy. */
 export default function SubscriptionDashboardView({
   subscription,
   entitlements,
+  onBuyAssessments,
 }: {
   subscription: SubscriptionDto;
   entitlements?: Entitlements;
+  onBuyAssessments?: () => void;
 }) {
   const canManage = useCanManageBilling();
   const { pricing } = usePricing();
@@ -238,6 +241,7 @@ export default function SubscriptionDashboardView({
               title="One-off add-ons"
               addons={ONE_OFF_ADDONS}
               defaultOpen={false}
+              onBuy={onBuyAssessments}
             />
           </TabsContent>
 
@@ -248,7 +252,10 @@ export default function SubscriptionDashboardView({
 
           {/* USAGE TAB */}
           <TabsContent value="usage">
-            <UsageTabView subscription={subscription} />
+            <UsageTabView
+              subscription={subscription}
+              onBuyAssessments={onBuyAssessments}
+            />
           </TabsContent>
         </Tabs>
       </div>

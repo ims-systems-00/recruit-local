@@ -8,6 +8,7 @@ import { StripeEvent } from "../../../models/stripe-event.model";
 import { prepareSubscriptionSync, retrieveSubscription } from "./subscription-sync.service";
 import { prepareInvoiceSync, prepareRefundSync } from "./payment.service";
 import { grantSinglePass } from "./single-pass.service";
+import { grantAssessmentPack } from "./assessment-pack.service";
 import { fromUnix, idOf, runInTransaction } from "./billing.utils";
 
 export interface WebhookDeps {
@@ -46,6 +47,7 @@ const onCheckoutSession: Handler = async (event, ctx) => {
     if (syncSubscription) await syncSubscription(session);
     if (checkoutSession.mode === "payment" && checkoutSession.payment_status === "paid") {
       await grantSinglePass(checkoutSession.id, ctx.now, session);
+      await grantAssessmentPack(checkoutSession.id, ctx.now, session);
     }
   };
 };

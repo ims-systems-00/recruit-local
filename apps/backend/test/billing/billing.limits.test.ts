@@ -15,7 +15,8 @@ import { BillingLimitGuard } from "../../src/models/billing-limit-guard.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
 import { BillingUsage } from "../../src/models/billing-usage.model";
 import { Job } from "../../src/models/job.model";
-import { enforceLimit, getUsage, withLimitGuard } from "../../src/v1/modules/billing/limits.service";
+import { BillingAssessmentPack } from "../../src/models/billing-assessment-pack.model";
+import { enforceLimit, getRemaining, getUsage, withLimitGuard } from "../../src/v1/modules/billing/limits.service";
 import { chargeAiAssessment } from "../../src/v1/modules/billing/usage.service";
 
 const NOW = new Date("2027-03-01T12:00:00Z");
@@ -328,7 +329,7 @@ describe("AI assessments per month", () => {
 
     await expect(assess(tenantId)).rejects.toMatchObject({
       message:
-        "Your Bronze plan allows 100 AI assessments this month and you have 100. Upgrade your plan or wait for next month's allowance first.",
+        "Your Bronze plan allows 100 AI assessments this month and you have 100. Upgrade your plan or buy extra assessments first.",
       errorCode: BILLING_ERROR_CODE.PLAN_LIMIT_REACHED,
       errorData: { key: "aiAssessmentsPerMonth", tier: PLAN_TIER.BRONZE, used: 100, limit: 100 },
     });
@@ -435,7 +436,7 @@ describe("getUsage", () => {
   it("gives a tenant with no plan no room", async () => {
     expect(await getUsage(new Types.ObjectId(), { now: NOW })).toEqual({
       liveJobs: { used: 0, limit: 0 },
-      aiAssessmentsPerMonth: { used: 0, limit: 0 },
+      aiAssessmentsPerMonth: { used: 0, limit: 0, extraRemaining: 0 },
     });
   });
 
@@ -445,7 +446,7 @@ describe("getUsage", () => {
 
     expect(await getUsage(tenantId, { now: NOW })).toEqual({
       liveJobs: { used: 0, limit: 1 },
-      aiAssessmentsPerMonth: { used: 0, limit: 0 },
+      aiAssessmentsPerMonth: { used: 0, limit: 0, extraRemaining: 0 },
     });
   });
 
@@ -455,6 +456,176 @@ describe("getUsage", () => {
     await addAssessments(tenantId, 7);
     await addAssessments(tenantId, 40, new Date(MONTH_START.getTime() - DAY));
 
-    expect((await getUsage(tenantId, { now: NOW })).aiAssessmentsPerMonth).toEqual({ used: 7, limit: 500 });
+    expect((await getUsage(tenantId, { now: NOW })).aiAssessmentsPerMonth).toEqual({
+      used: 7,
+      limit: 500,
+      extraRemaining: 0,
+    });
+  });
+});
+
+describe("bought AI assessment packs", () => {
+  useTestDb();
+
+  const addPack = (
+    tenantId: Types.ObjectId,
+    remaining: number,
+    purchasedAt = new Date(NOW.getTime() - DAY),
+    expiresAt: Date | null = null
+  ) =>
+    BillingAssessmentPack.create({
+      tenantId,
+      checkoutId: new Types.ObjectId(),
+      priceCode: BILLING_PRICE_CODE.AI_ASSESSMENTS_100,
+      assessments: 100,
+      remaining,
+      purchasedAt,
+      expiresAt,
+    });
+
+  const remainingIn = async (packId: unknown) => (await BillingAssessmentPack.findById(packId).lean())!.remaining;
+  const chargeFor = (applicationId: Types.ObjectId) => BillingUsage.findOne({ applicationId }).lean();
+
+  const fullMonth = async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, { currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 100);
+    return tenantId;
+  };
+
+  it("uses the month's allowance before a pack", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, { currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 99);
+    const pack = await addPack(tenantId, 100);
+    const applicationId = new Types.ObjectId();
+
+    await assess(tenantId, applicationId);
+
+    expect(await remainingIn(pack._id)).toBe(100);
+    expect((await chargeFor(applicationId))?.packId).toBeNull();
+  });
+
+  it("takes from a pack once the month is used up", async () => {
+    const tenantId = await fullMonth();
+    const pack = await addPack(tenantId, 100);
+    const applicationId = new Types.ObjectId();
+
+    await assess(tenantId, applicationId);
+
+    expect(await remainingIn(pack._id)).toBe(99);
+    expect(String((await chargeFor(applicationId))?.packId)).toBe(String(pack._id));
+  });
+
+  it("takes from the oldest pack first, then the next one", async () => {
+    const tenantId = await fullMonth();
+    const newer = await addPack(tenantId, 50, new Date(NOW.getTime() - DAY));
+    const older = await addPack(tenantId, 1, new Date(NOW.getTime() - 5 * DAY));
+
+    await assess(tenantId);
+    expect([await remainingIn(older._id), await remainingIn(newer._id)]).toEqual([0, 50]);
+
+    await assess(tenantId);
+    expect([await remainingIn(older._id), await remainingIn(newer._id)]).toEqual([0, 49]);
+  });
+
+  it("skips a pack that has expired", async () => {
+    const tenantId = await fullMonth();
+    const expired = await addPack(tenantId, 10, new Date(NOW.getTime() - 5 * DAY), new Date(NOW.getTime() - DAY));
+    const current = await addPack(tenantId, 10);
+
+    await assess(tenantId);
+
+    expect([await remainingIn(expired._id), await remainingIn(current._id)]).toEqual([10, 9]);
+  });
+
+  it("doesn't count pack assessments against the month", async () => {
+    const tenantId = await fullMonth();
+    await addPack(tenantId, 10);
+
+    await assess(tenantId);
+    await assess(tenantId);
+
+    expect((await getUsage(tenantId, { now: NOW })).aiAssessmentsPerMonth).toEqual({
+      used: 100,
+      limit: 100,
+      extraRemaining: 8,
+    });
+  });
+
+  it("refuses once the month and every pack are used up", async () => {
+    const tenantId = await fullMonth();
+    await addPack(tenantId, 0);
+
+    await expect(assess(tenantId)).rejects.toMatchObject({
+      errorCode: BILLING_ERROR_CODE.PLAN_LIMIT_REACHED,
+      errorData: { key: "aiAssessmentsPerMonth", used: 100, limit: 100 },
+    });
+    expect(await assessmentsUsed(tenantId)).toBe(100);
+  });
+
+  it.each([
+    ["a Single pass", (tenantId: Types.ObjectId) => buySinglePass(tenantId)],
+    ["no plan any more", async () => undefined],
+    [
+      "a plan blocked after its grace period",
+      (tenantId: Types.ObjectId) =>
+        subscribe(tenantId, PLAN_TIER.SILVER, {
+          currentPeriodStart: PLAN_START,
+          status: SUBSCRIPTION_STATUS.PAST_DUE,
+          graceEndsAt: new Date(NOW.getTime() - DAY),
+        }),
+    ],
+  ])("lets %s use its packs", async (_label, setUp) => {
+    const tenantId = new Types.ObjectId();
+    await setUp(tenantId);
+    const pack = await addPack(tenantId, 5);
+
+    await assess(tenantId);
+
+    expect(await remainingIn(pack._id)).toBe(4);
+  });
+
+  it("tells a Single pass with no packs left to buy more", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+
+    await expect(assess(tenantId)).rejects.toMatchObject({
+      message: "You have no AI assessments left. Buy extra assessments or choose a plan on the Upgrade Plan page.",
+    });
+  });
+
+  it("never goes past a pack when applications are assessed at the same moment", async () => {
+    const tenantId = await fullMonth();
+    const pack = await addPack(tenantId, 3);
+
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => assess(tenantId)));
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(3);
+    expect(await remainingIn(pack._id)).toBe(0);
+    expect(await assessmentsUsed(tenantId)).toBe(103);
+  });
+
+  it("leaves packs alone on Enterprise", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.GOLD, { tier: PLAN_TIER.ENTERPRISE, currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 5000);
+    const pack = await addPack(tenantId, 5);
+
+    await assess(tenantId);
+
+    expect(await remainingIn(pack._id)).toBe(5);
+  });
+
+  it("counts usable packs in what's left", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, { currentPeriodStart: PLAN_START });
+    await addAssessments(tenantId, 90);
+    await addPack(tenantId, 25);
+    await addPack(tenantId, 40, new Date(NOW.getTime() - 5 * DAY), new Date(NOW.getTime() - DAY));
+
+    const { remaining } = await getRemaining(tenantId, "aiAssessmentsPerMonth", { now: NOW });
+
+    expect(remaining).toBe(35);
   });
 });

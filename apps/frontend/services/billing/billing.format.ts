@@ -1,5 +1,6 @@
 import {
   BILLING_INTERVAL,
+  BILLING_PRICE_CODE,
   type PlanLimitKey,
   type PricingPlanDto,
   type PricingResponseDto,
@@ -13,6 +14,22 @@ export const PLAN_LIMIT_LABELS: Record<PlanLimitKey, string> = {
   aiAssessmentsPerMonth: 'AI assessments this month',
   featuredCreditsPerMonth: 'featured credits this month',
 };
+
+const ASSESSMENT_PACK_CODES = [
+  BILLING_PRICE_CODE.AI_ASSESSMENTS_100,
+  BILLING_PRICE_CODE.AI_ASSESSMENTS_500,
+];
+
+export const isAssessmentPack = (priceCode: BILLING_PRICE_CODE) =>
+  ASSESSMENT_PACK_CODES.includes(priceCode);
+
+/** Most AI assessment packs of one size in a checkout, same as the backend. */
+export const MAX_PACKS_PER_CHECKOUT = 10;
+
+export const BUY_ASSESSMENTS_PARAM = 'ai-assessments';
+
+/** Opens the buy dialog on the Upgrade Plan page. */
+export const BUY_ASSESSMENTS_HREF = `/recruiter/upgrade-plan?buy=${BUY_ASSESSMENTS_PARAM}`;
 
 /** Pence to money, e.g. 118800 → "£1,188" and 4950 → "£49.50". fixed always shows pence. */
 export function formatPence(

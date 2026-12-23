@@ -8,6 +8,8 @@ export interface IBillingUsageInput {
   key: PlanLimitKey;
   applicationId: Types.ObjectId;
   usedAt: Date;
+  /** The bought pack that paid for it; null when the monthly allowance did. */
+  packId?: Types.ObjectId | null;
 }
 
 export interface IBillingUsageDoc extends IBillingUsageInput, IBaseDoc {}
@@ -21,6 +23,7 @@ const billingUsageSchema = new Schema<IBillingUsageDoc>(
     key: { type: String, required: true },
     applicationId: { type: Schema.Types.ObjectId, ref: modelNames.APPLICATION, required: true },
     usedAt: { type: Date, required: true },
+    packId: { type: Schema.Types.ObjectId, ref: modelNames.BILLING_ASSESSMENT_PACK, default: null },
   },
   { timestamps: true }
 );

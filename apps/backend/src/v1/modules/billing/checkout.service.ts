@@ -8,6 +8,7 @@ import {
   CheckoutResultDto,
   CheckoutStatusDto,
   PLAN_TIER,
+  SUBSCRIPTION_STATUS,
 } from "@rl/types";
 import { getStripe } from "../../../.config/stripe";
 import {
@@ -34,12 +35,15 @@ import { isBillingVerified } from "./billing.access";
 import { ensureStripeCustomer } from "./customer.service";
 import { findTaxRate, usesTaxRate } from "./stripe-setup.service";
 import { getPassEndsAt, nextPassEnd } from "./single-pass.service";
+import { assessmentsFromCheckout, findAssessmentPack, isAssessmentPack } from "./assessment-pack.service";
 
 export interface StartCheckoutInput {
   priceCode: BILLING_PRICE_CODE;
   acceptTerms: boolean;
   termsVersion: string;
   paymentMethod?: CheckoutMethod;
+  /** Packs to buy; only assessment packs take more than 1. */
+  quantity?: number;
 }
 
 export interface StartCheckoutParams {
@@ -70,18 +74,19 @@ export const getSellablePrice = async (priceCode: BILLING_PRICE_CODE) => {
 
 export const getQuote = async (
   priceCode: BILLING_PRICE_CODE,
-  { now = new Date(), tenantId }: { now?: Date; tenantId?: string } = {}
+  { now = new Date(), tenantId, quantity = 1 }: { now?: Date; tenantId?: string; quantity?: number } = {}
 ): Promise<CheckoutQuoteDto> => {
   const singlePass = isSinglePass(priceCode);
-  const price = singlePass ? await findSellablePrice(priceCode) : await getSellablePrice(priceCode);
+  const pack = findAssessmentPack(priceCode);
+  const price = singlePass || pack ? await findSellablePrice(priceCode) : await getSellablePrice(priceCode);
   const tier = price.tier ?? PLAN_TIER.PAYG;
-  const { netAmount, taxAmount, grossAmount, taxPercentage } = calculateTax(price.unitAmount);
+  const { netAmount, taxAmount, grossAmount, taxPercentage } = calculateTax(price.unitAmount * quantity);
   const { termsVersion, termsUrl } = getCheckoutConfig();
   const passEndsAt = singlePass ? nextPassEnd(tenantId ? await getPassEndsAt(tenantId) : null, now) : null;
 
   return {
     tier,
-    name: TIER_DISPLAY_NAMES[tier],
+    name: pack?.name ?? TIER_DISPLAY_NAMES[tier],
     priceCode: price.priceCode,
     priceVersion: price.version,
     interval: price.interval,
@@ -92,8 +97,10 @@ export const getQuote = async (
     taxPercentage,
     taxIsEstimate: getTaxMode() !== TAX_MODE.TAX_RATE,
     startsAt: now.toISOString(),
-    renewsAt: singlePass ? null : addMonths(now, periodMonths(price.interval)).toISOString(),
+    renewsAt: singlePass || pack ? null : addMonths(now, periodMonths(price.interval)).toISOString(),
     passEndsAt: passEndsAt?.toISOString() ?? null,
+    quantity,
+    assessments: pack ? pack.assessments * quantity : null,
     minimumTermMonths: price.minimumTermMonths,
     commitmentEndAt: price.minimumTermMonths ? addMonths(now, price.minimumTermMonths).toISOString() : null,
     terms: { version: termsVersion, url: termsUrl },
@@ -121,16 +128,31 @@ export const taxRateIdFor = async (stripe: Stripe) => {
 
 const withSessionId = (url: string) => `${url}${url.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}`;
 
-// a second open session could be paid too and start a second subscription
+// a second open session could be paid too and start a second subscription; packs can be bought side by side
 const expireOpenCheckouts = async (stripe: Stripe, tenantId: string) => {
   const open = await BillingCheckout.find({ tenantId, status: CHECKOUT_STATUS.OPEN }).lean();
-  for (const checkout of open) {
+  const plansAndPasses = open.filter((checkout) => !isAssessmentPack(checkout.priceCode));
+  for (const checkout of plansAndPasses) {
     try {
       await stripe.checkout.sessions.expire(checkout.stripeSessionId);
       await BillingCheckout.updateOne({ _id: checkout._id }, { $set: { status: CHECKOUT_STATUS.EXPIRED } });
     } catch {
       // already completed or expired in Stripe; the webhook settles its status
     }
+  }
+};
+
+// a plan in grace or blocked still counts, since bought assessments work then too
+const assertCanBuyPack = async (tenantId: string, now: Date) => {
+  const [onPlan, passEndsAt] = await Promise.all([
+    BillingSubscription.exists({
+      tenantId,
+      status: { $in: [SUBSCRIPTION_STATUS.ACTIVE, SUBSCRIPTION_STATUS.PAST_DUE] },
+    }),
+    getPassEndsAt(tenantId),
+  ]);
+  if (!onPlan && !(passEndsAt && passEndsAt > now)) {
+    throw new ConflictException("Extra AI assessments need a plan or a Single pass. Buy one first.");
   }
 };
 
@@ -145,9 +167,17 @@ export const startCheckout = async (
   const config = getCheckoutConfig();
   const termsVersion = assertTermsAccepted(input.acceptTerms, input.termsVersion);
   const singlePass = isSinglePass(input.priceCode);
-  const price = singlePass ? await findSellablePrice(input.priceCode) : await getSellablePrice(input.priceCode);
+  const pack = isAssessmentPack(input.priceCode);
+  const oneOff = singlePass || pack;
+  const quantity = pack ? (input.quantity ?? 1) : 1;
+  const price = oneOff ? await findSellablePrice(input.priceCode) : await getSellablePrice(input.priceCode);
 
-  if (await BillingSubscription.exists({ tenantId, status: { $in: LIVE_SUBSCRIPTION_STATUSES } })) {
+  if (pack) {
+    await assertCanBuyPack(tenantId, now);
+    if (input.paymentMethod === "invoice") {
+      throw new BadRequestException("Extra AI assessments can't be paid by invoice.");
+    }
+  } else if (await BillingSubscription.exists({ tenantId, status: { $in: LIVE_SUBSCRIPTION_STATUSES } })) {
     throw new ConflictException(
       singlePass
         ? "Your organisation already has a plan, so it doesn't need a Single pass."
@@ -179,6 +209,7 @@ export const startCheckout = async (
     cataloguePriceId: price._id,
     termsVersion,
     termsAcceptedAt: now,
+    quantity,
   };
 
   if (input.paymentMethod === "invoice") {
@@ -198,12 +229,12 @@ export const startCheckout = async (
     return { method: "invoice", url: null, sessionId: null, subscriptionId: subscription.id };
   }
 
-  await expireOpenCheckouts(stripe, tenantId);
+  if (!pack) await expireOpenCheckouts(stripe, tenantId);
 
   const shared = {
     customer,
     client_reference_id: tenantId,
-    line_items: [{ price: price.stripePriceId, quantity: 1, ...taxRates }],
+    line_items: [{ price: price.stripePriceId, quantity, ...taxRates }],
     billing_address_collection: "required" as const,
     customer_update: { address: "auto" as const, name: "auto" as const },
     tax_id_collection: { enabled: true },
@@ -213,11 +244,11 @@ export const startCheckout = async (
     cancel_url: config.cancelUrl,
   };
   const checkout = await stripe.checkout.sessions.create(
-    singlePass
+    oneOff
       ? {
           ...shared,
           mode: "payment",
-          allowed_payment_method_types: ["card"],
+          allowed_payment_method_types: pack && config.bacsEnabled ? ["card", "bacs_debit"] : ["card"],
           invoice_creation: { enabled: true, invoice_data: { metadata } },
           payment_intent_data: { metadata },
         }
@@ -249,5 +280,6 @@ export const getCheckoutStatus = async (tenantId: string, sessionId: string): Pr
         }
       : null,
     passEndsAt: checkout.passEndsAt?.toISOString() ?? null,
+    assessments: isAssessmentPack(checkout.priceCode) ? await assessmentsFromCheckout(String(checkout._id)) : null,
   };
 };

@@ -101,14 +101,18 @@ export default function UsageAllowanceCard({
             >
               {item.actionLabel}
             </Link>
-          ) : (
+          ) : onActionClick ? (
             <button
               type="button"
-              onClick={() => onActionClick?.(item)}
+              onClick={() => onActionClick(item)}
               className="text-label-xs font-label-xs-strong! text-text-brand-primary hover:underline cursor-pointer shrink-0"
             >
               {item.actionLabel}
             </button>
+          ) : (
+            <span className="text-label-xs text-text-gray-tertiary shrink-0">
+              {item.actionLabel}
+            </span>
           )}
         </div>
       </div>

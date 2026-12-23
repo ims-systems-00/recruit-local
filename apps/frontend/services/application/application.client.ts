@@ -38,7 +38,12 @@ import type {
 import { useRouter } from 'next/navigation';
 import moment from 'moment';
 import type { PlanLimitErrorData } from '@rl/types';
-import { billingKeys, planLimitFrom } from '@/services/billing';
+import {
+  billingKeys,
+  BUY_ASSESSMENTS_HREF,
+  planLimitFrom,
+  useCanManageBilling,
+} from '@/services/billing';
 
 // --- QUERY KEYS ---
 export const applicationKeys = {
@@ -373,6 +378,8 @@ export function useAssessApplications({
   onPlanLimit?: (limit: PlanLimitErrorData, message: string) => void;
 } = {}) {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const canBuy = useCanManageBilling();
   const mutation = useMutation({
     mutationFn: (target: { applicationId: string } | { jobId: string }) =>
       'applicationId' in target
@@ -401,7 +408,15 @@ export function useAssessApplications({
         return false;
       }
 
-      toast.success(assessedMessage(response.data));
+      toast.success(assessedMessage(response.data), {
+        action:
+          canBuy && response.data.stillWaiting
+            ? {
+                label: 'Buy more',
+                onClick: () => router.push(BUY_ASSESSMENTS_HREF),
+              }
+            : undefined,
+      });
       refresh();
       ASSESS_REFRESH_DELAYS_MS.forEach((ms) => setTimeout(refresh, ms));
       return response.data.queued > 0;

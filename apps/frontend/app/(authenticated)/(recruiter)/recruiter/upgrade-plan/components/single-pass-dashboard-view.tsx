@@ -18,10 +18,13 @@ import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
 
 type SinglePassTab = 'overview' | 'invoices';
 
+/** onBuyAssessments is left out for people who can't buy. */
 export default function SinglePassDashboardView({
   passEndsAt,
+  onBuyAssessments,
 }: {
   passEndsAt: string;
+  onBuyAssessments?: () => void;
 }) {
   const router = useRouter();
   const canManage = useCanManageBilling();
@@ -146,6 +149,7 @@ export default function SinglePassDashboardView({
               title="One-off add-ons"
               addons={ONE_OFF_ADDONS}
               defaultOpen={false}
+              onBuy={onBuyAssessments}
             />
           </TabsContent>
 
