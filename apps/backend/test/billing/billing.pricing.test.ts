@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   ACCOUNT_TYPE_ENUMS,
   BILLING_INTERVAL,
+  BILLING_PRICE_CODE,
   FEATURE_STATUS,
   ISession,
   PLAN_TIER,
@@ -103,6 +104,32 @@ describe("pricing", () => {
         purchasable: true,
         price: { netAmount: 4900, taxAmount: 980, grossAmount: 5880 },
       });
+    });
+
+    it("offers the AI assessment packs, smallest first", async () => {
+      const { assessmentPacks } = await getPricing();
+      expect(assessmentPacks).toEqual([
+        {
+          priceCode: BILLING_PRICE_CODE.AI_ASSESSMENTS_100,
+          name: "Extra 100 AI assessments",
+          assessments: 100,
+          price: { netAmount: 2500, taxAmount: 500, grossAmount: 3000 },
+          purchasable: true,
+        },
+        {
+          priceCode: BILLING_PRICE_CODE.AI_ASSESSMENTS_500,
+          name: "Extra 500 AI assessments",
+          assessments: 500,
+          price: { netAmount: 9900, taxAmount: 1980, grossAmount: 11880 },
+          purchasable: true,
+        },
+      ]);
+    });
+
+    it("stops packs being bought before they're synced to Stripe", async () => {
+      await CataloguePrice.updateMany({}, { $set: { stripePriceId: null } });
+      const { assessmentPacks } = await getPricing();
+      expect(assessmentPacks.every((p) => !p.purchasable)).toBe(true);
     });
 
     it("states that prices exclude VAT", async () => {

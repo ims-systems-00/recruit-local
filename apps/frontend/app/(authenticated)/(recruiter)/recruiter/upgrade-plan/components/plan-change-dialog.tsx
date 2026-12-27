@@ -23,37 +23,11 @@ import {
   usePlanChangePreview,
 } from '@/services/billing';
 import { PlanChangePreviewSkeleton } from './upgrade-plan-skeletons';
+import PriceLine from './price-line';
 
 export interface PlanChangeTarget {
   name: string;
   priceCode: BILLING_PRICE_CODE;
-}
-
-function PriceLine({
-  label,
-  value,
-  strong = false,
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between py-spacing-lg text-label-sm">
-      <span
-        className={
-          strong
-            ? 'font-label-sm-strong! text-text-gray-primary'
-            : 'text-text-gray-tertiary'
-        }
-      >
-        {label}
-      </span>
-      <span className="font-label-sm-strong! text-text-gray-primary">
-        {value}
-      </span>
-    </div>
-  );
 }
 
 function ChangeSummary({

@@ -51,16 +51,11 @@ export const ONE_OFF_ADDONS: AddonItem[] = [
     priceLabel: '£39',
   },
   {
-    id: 'single-advert-ai-matching',
-    name: 'Single advert AI matching (100 Assessments)',
-    description: 'Find better-matched candidates using AI.',
-    priceLabel: '£29',
-  },
-  {
     id: 'extra-ai-assessments',
     name: 'Extra 100 / 500 AI Assessments',
-    description: 'Assess more candidates with additional AI credits.',
+    description: 'Assess more candidates once your monthly allowance runs out.',
     priceLabel: '£25/£99',
+    buyable: true,
   },
   {
     id: 'oneoff-organic-social-promotion',

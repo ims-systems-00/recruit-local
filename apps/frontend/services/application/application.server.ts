@@ -1,5 +1,6 @@
 'use server';
 
+import qs from 'qs';
 import { axiosServer } from '@/lib/http/axios.server';
 import { handleServerError } from '@/lib/http/handleServerError';
 import {
@@ -21,6 +22,7 @@ import type {
   JobOverview,
   JobOverviewFilters,
   ApplicationFiles,
+  AssessApplicationsResult,
 } from './application.type';
 
 const API_ENDPOINT = '/applications';
@@ -40,7 +42,10 @@ export async function getApplications(
         jobId: params?.jobId,
         statusId: params?.statusId,
         sort: params?.sort,
+        assessmentStatus: params?.assessmentStatus,
       },
+      paramsSerializer: (params) =>
+        qs.stringify(params, { arrayFormat: 'brackets' }),
     });
 
     // const validated = await applicationListResponseSchema.validate(res.data, {
@@ -290,6 +295,46 @@ export async function moveApplicationToColumn(
     };
   } catch (error) {
     return handleServerError(error, 'Failed to move application to column');
+  }
+}
+
+/** Sends one application that was skipped for the monthly limit for assessment. */
+export async function assessApplication(
+  id: string,
+): Promise<ApplicationApiResponse<AssessApplicationsResult>> {
+  try {
+    await idParamsSchema.validate({ id });
+
+    const res = await axiosServer.post(`${API_ENDPOINT}/${id}/assess`);
+
+    return {
+      success: true,
+      data: res.data.assessment,
+      message: res.data.message || 'Application sent for assessment',
+    };
+  } catch (error) {
+    return handleServerError(error, 'Failed to assess application');
+  }
+}
+
+/** Sends a job's skipped applications for assessment, oldest first, as many as the allowance has left. */
+export async function assessWaitingApplications(
+  jobId: string,
+): Promise<ApplicationApiResponse<AssessApplicationsResult>> {
+  try {
+    await idParamsSchema.validate({ id: jobId });
+
+    const res = await axiosServer.post(`${API_ENDPOINT}/assess-waiting`, {
+      jobId,
+    });
+
+    return {
+      success: true,
+      data: res.data.assessment,
+      message: res.data.message || 'Applications sent for assessment',
+    };
+  } catch (error) {
+    return handleServerError(error, 'Failed to assess applications');
   }
 }
 

@@ -57,6 +57,7 @@ describe("getEntitlements", () => {
       graceEndsAt: null,
       singlePassEndsAt: null,
       usagePeriodStart: null,
+      usagePeriodEnd: null,
       limits: PLAN_LIMITS[PLAN_TIER.PAYG],
       features: [],
     });
@@ -100,6 +101,7 @@ describe("getEntitlements", () => {
     const result = await getEntitlements(tenantId, NOW);
 
     expect(result.usagePeriodStart).toBe("2027-02-14T08:00:00.000Z");
+    expect(result.usagePeriodEnd).toBe("2027-03-14T08:00:00.000Z");
   });
 
   it("has no allowance month once the plan is blocked", async () => {

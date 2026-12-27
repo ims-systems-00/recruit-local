@@ -1,5 +1,28 @@
-import { APPLICATION_MATCH_PART_ENUMS, MATCH_SCORE_SCALE } from '@rl/types';
-import { Application } from './application.type';
+import {
+  APPLICATION_ASSESSMENT_STATUS_ENUMS,
+  APPLICATION_MATCH_PART_ENUMS,
+  MATCH_SCORE_SCALE,
+} from '@rl/types';
+import { Application, ApplicationListFilters } from './application.type';
+
+const NOT_ASSESSED_REASONS: Record<APPLICATION_ASSESSMENT_STATUS_ENUMS, string> =
+  {
+    [APPLICATION_ASSESSMENT_STATUS_ENUMS.LIMIT_REACHED]:
+      'Your monthly AI assessment limit was reached when this application came in.',
+  };
+
+/** Why the application has no AI assessment, or null when it has one or is still being scored. */
+export const notAssessedReason = (
+  application?: Pick<Application, 'assessmentStatus'> | null,
+): string | null =>
+  application?.assessmentStatus
+    ? NOT_ASSESSED_REASONS[application.assessmentStatus]
+    : null;
+
+/** List filter for every application that was skipped, whatever the reason. */
+export const NOT_ASSESSED_FILTER: ApplicationListFilters['assessmentStatus'] = {
+  in: Object.values(APPLICATION_ASSESSMENT_STATUS_ENUMS),
+};
 
 type MatchFields = Pick<Application, 'matchScore' | 'matchBreakdown'>;
 

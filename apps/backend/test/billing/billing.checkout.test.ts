@@ -17,6 +17,7 @@ import { FakeStripe } from "../helpers/fake-stripe";
 import { Tenant } from "../../src/models/tenant.model";
 import { User } from "../../src/models/user.model";
 import { BillingAccount } from "../../src/models/billing-account.model";
+import { BillingAssessmentPack } from "../../src/models/billing-assessment-pack.model";
 import { BillingCheckout } from "../../src/models/billing-checkout.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
 import { CataloguePrice } from "../../src/models/catalogue-price.model";
@@ -107,6 +108,8 @@ describe("checkout", () => {
         startsAt: NOW.toISOString(),
         renewsAt: ONE_YEAR_LATER,
         passEndsAt: null,
+        quantity: 1,
+        assessments: null,
         minimumTermMonths: 12,
         commitmentEndAt: ONE_YEAR_LATER,
         terms: { version: TERMS, url: "https://recruitlocal.test/terms" },
@@ -337,6 +340,138 @@ describe("checkout", () => {
     });
   });
 
+  describe("AI assessment packs", () => {
+    const PACK = BILLING_PRICE_CODE.AI_ASSESSMENTS_100;
+    const packInput = (overrides: Partial<StartCheckoutInput> = {}) => input({ priceCode: PACK, ...overrides });
+
+    const subscribe = (status = SUBSCRIPTION_STATUS.ACTIVE) =>
+      BillingSubscription.create({
+        tenantId,
+        tier: PLAN_TIER.BRONZE,
+        productCode: BILLING_PRODUCT_CODE.BRONZE,
+        priceCode: BILLING_PRICE_CODE.BRONZE_ANNUAL,
+        priceVersion: 1,
+        interval: BILLING_INTERVAL.YEAR,
+        status,
+        stripeSubscriptionId: "sub_existing",
+        stripeCustomerId: "cus_existing",
+      });
+
+    it("quotes the packs bought, ex and inc VAT", async () => {
+      const quote = await getQuote(BILLING_PRICE_CODE.AI_ASSESSMENTS_500, { now: NOW, quantity: 3 });
+      expect(quote).toMatchObject({
+        name: "Extra 500 AI assessments",
+        interval: BILLING_INTERVAL.ONE_OFF,
+        netAmount: 29700,
+        taxAmount: 5940,
+        grossAmount: 35640,
+        renewsAt: null,
+        passEndsAt: null,
+        quantity: 3,
+        assessments: 1500,
+        commitmentEndAt: null,
+      });
+    });
+
+    it("sells packs to a plan as a one-off payment with an invoice", async () => {
+      await subscribe();
+
+      await checkout(packInput({ quantity: 3 }));
+
+      const stripeSession = onlySession();
+      const priceId = (await CataloguePrice.findOne({ priceCode: PACK }).lean())!.stripePriceId;
+      expect(stripeSession).toMatchObject({
+        mode: "payment",
+        line_items: [{ price: priceId, quantity: 3 }],
+        allowed_payment_method_types: ["card"],
+        invoice_creation: { enabled: true, invoice_data: { metadata: { priceCode: PACK } } },
+        payment_intent_data: { metadata: { tenantId: tenantId.toString(), priceCode: PACK } },
+      });
+      expect(stripeSession.subscription_data).toBeUndefined();
+      expect(await BillingCheckout.findOne({ stripeSessionId: stripeSession.id }).lean()).toMatchObject({
+        status: CHECKOUT_STATUS.OPEN,
+        priceCode: PACK,
+        quantity: 3,
+      });
+    });
+
+    it("offers Bacs for packs when it's on", async () => {
+      process.env.STRIPE_ENABLE_BACS = "true";
+      await subscribe();
+      await checkout(packInput());
+      expect(onlySession().allowed_payment_method_types).toEqual(["card", "bacs_debit"]);
+    });
+
+    it.each([SUBSCRIPTION_STATUS.ACTIVE, SUBSCRIPTION_STATUS.PAST_DUE])(
+      "sells to a plan that's %s",
+      async (status) => {
+        await subscribe(status);
+        await expect(checkout(packInput())).resolves.toMatchObject({ method: "checkout" });
+      }
+    );
+
+    it("sells to a running Single pass", async () => {
+      await BillingAccount.create({ tenantId, singlePassEndsAt: new Date("2026-12-20T10:00:00Z") });
+      await expect(checkout(packInput())).resolves.toMatchObject({ method: "checkout" });
+    });
+
+    it.each([
+      ["no plan or pass", async () => undefined],
+      ["an ended Single pass", () => BillingAccount.create({ tenantId, singlePassEndsAt: new Date("2026-12-01T10:00:00Z") })],
+      ["a plan that hasn't been paid yet", () => subscribe(SUBSCRIPTION_STATUS.INCOMPLETE)],
+    ])("refuses a tenant with %s", async (_label, setUp) => {
+      await setUp();
+      await expect(checkout(packInput())).rejects.toMatchObject({
+        httpStatusCode: 409,
+        message: "Extra AI assessments need a plan or a Single pass. Buy one first.",
+      });
+      expect(fake.calls).not.toContain("checkout.sessions.create");
+    });
+
+    it("refuses to bill packs by invoice", async () => {
+      await subscribe();
+      await expect(checkout(packInput({ paymentMethod: "invoice" }))).rejects.toMatchObject({ httpStatusCode: 400 });
+    });
+
+    it("leaves an open plan checkout alone, and a plan checkout leaves open packs alone", async () => {
+      await BillingAccount.create({ tenantId, singlePassEndsAt: new Date("2026-12-20T10:00:00Z") });
+      const plan = await checkout();
+      const pack = await checkout(packInput());
+      expect(fake.checkoutSessionStore.get(plan.sessionId!)?.status).not.toBe("expired");
+
+      await checkout();
+
+      expect(fake.checkoutSessionStore.get(plan.sessionId!)?.status).toBe("expired");
+      expect(fake.checkoutSessionStore.get(pack.sessionId!)?.status).not.toBe("expired");
+      expect((await BillingCheckout.findOne({ stripeSessionId: pack.sessionId }).lean())?.status).toBe(
+        CHECKOUT_STATUS.OPEN
+      );
+    });
+
+    it("never buys more than one of a plan", async () => {
+      await checkout(input({ quantity: 3 }));
+      expect(onlySession().line_items[0].quantity).toBe(1);
+    });
+
+    it("reports the assessments added once the pack is paid", async () => {
+      await subscribe();
+      const { sessionId } = await checkout(packInput({ quantity: 2 }));
+      expect((await getCheckoutStatus(tenantId.toString(), sessionId!)).assessments).toBeNull();
+
+      const record = (await BillingCheckout.findOne({ stripeSessionId: sessionId }).lean())!;
+      await BillingAssessmentPack.create({
+        tenantId,
+        checkoutId: record._id,
+        priceCode: PACK,
+        assessments: 200,
+        remaining: 200,
+        purchasedAt: NOW,
+      });
+
+      expect((await getCheckoutStatus(tenantId.toString(), sessionId!)).assessments).toBe(200);
+    });
+  });
+
   describe("invoice billing (TBD-13)", () => {
     it("is off by default", async () => {
       await expect(checkout(input({ paymentMethod: "invoice" }))).rejects.toMatchObject({ httpStatusCode: 403 });
@@ -370,6 +505,7 @@ describe("checkout", () => {
         priceCode: "RL-SI-A",
         subscription: null,
         passEndsAt: null,
+        assessments: null,
       });
     });
 
@@ -405,6 +541,23 @@ describe("checkout", () => {
     it("defaults to Stripe Checkout", () => {
       const { value } = checkoutBodySchema.validate({ priceCode: "RL-SI-A", acceptTerms: true, termsVersion: TERMS });
       expect(value.paymentMethod).toBe("checkout");
+    });
+
+    const withQuantity = (priceCode: string, quantity?: number) =>
+      checkoutBodySchema.validate({ priceCode, quantity, acceptTerms: true, termsVersion: TERMS });
+
+    it("allows 1 to 10 packs and defaults to 1", () => {
+      expect(withQuantity("RL-AI-100").value.quantity).toBe(1);
+      expect(withQuantity("RL-AI-500", 10).error).toBeUndefined();
+      expect(withQuantity("RL-AI-100", 0).error).toBeDefined();
+      expect(withQuantity("RL-AI-100", 11).error).toBeDefined();
+      expect(withQuantity("RL-AI-100", 2.5).error).toBeDefined();
+    });
+
+    it("allows only one of a plan or Single pass", () => {
+      expect(withQuantity("RL-SI-A", 2).error).toBeDefined();
+      expect(withQuantity("RL-AD-30", 2).error).toBeDefined();
+      expect(withQuantity("RL-SI-A").value.quantity).toBe(1);
     });
   });
 });

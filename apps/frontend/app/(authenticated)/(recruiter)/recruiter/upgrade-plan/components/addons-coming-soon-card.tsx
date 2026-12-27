@@ -7,16 +7,20 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { Button } from '@/components/ui/button';
 import { AddonItem } from '../types';
 
+/** onBuy is left out for people who can't buy, who see a note instead. */
 export default function AddonsComingSoonCard({
   title,
   addons,
   defaultOpen = true,
+  onBuy,
 }: {
   title: string;
   addons: AddonItem[];
   defaultOpen?: boolean;
+  onBuy?: (addon: AddonItem) => void;
 }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
@@ -55,9 +59,11 @@ export default function AddonsComingSoonCard({
                     <p className="text-label-sm font-label-sm-strong! text-text-gray-primary">
                       {addon.name}
                     </p>
-                    <span className="inline-flex items-center rounded-md border border-border-gray-secondary bg-bg-gray-soft-secondary px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong! text-text-gray-tertiary">
-                      Coming soon
-                    </span>
+                    {!addon.buyable && (
+                      <span className="inline-flex items-center rounded-md border border-border-gray-secondary bg-bg-gray-soft-secondary px-spacing-sm py-spacing-3xs text-label-xs font-label-xs-strong! text-text-gray-tertiary">
+                        Coming soon
+                      </span>
+                    )}
                   </div>
                   <p className="text-body-xs text-text-gray-tertiary">
                     {addon.description}
@@ -65,9 +71,25 @@ export default function AddonsComingSoonCard({
                 </div>
               </div>
 
-              <span className="text-label-sm font-label-sm-strong! text-text-gray-secondary shrink-0">
-                {addon.priceLabel}
-              </span>
+              <div className="flex flex-col items-end gap-spacing-md shrink-0">
+                <span className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
+                  {addon.priceLabel}
+                </span>
+                {addon.buyable &&
+                  (onBuy ? (
+                    <Button
+                      type="button"
+                      onClick={() => onBuy(addon)}
+                      className="h-8 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! px-spacing-xl hover:bg-bg-brand-solid-primary/90 cursor-pointer"
+                    >
+                      Buy
+                    </Button>
+                  ) : (
+                    <span className="text-body-xs text-text-gray-tertiary">
+                      Ask your admin
+                    </span>
+                  ))}
+              </div>
             </div>
           ))}
         </div>

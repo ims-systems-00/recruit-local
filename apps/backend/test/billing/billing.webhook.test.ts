@@ -19,6 +19,7 @@ import { FakeStripe } from "../helpers/fake-stripe";
 import { logger } from "../../src/common/helper/logger";
 import { globalErrorHandler } from "../../src/common/helper/errors/global-error-handler";
 import { BillingAccount } from "../../src/models/billing-account.model";
+import { BillingAssessmentPack } from "../../src/models/billing-assessment-pack.model";
 import { BillingCheckout } from "../../src/models/billing-checkout.model";
 import { BillingSubscription } from "../../src/models/billing-subscription.model";
 import { CataloguePrice } from "../../src/models/catalogue-price.model";
@@ -739,6 +740,153 @@ describe("Stripe webhook", () => {
         status: PAYMENT_STATUS.PAID,
         grossAmount: 5880,
         priceCode: BILLING_PRICE_CODE.ADVERT,
+        stripeSubscriptionId: null,
+      });
+    });
+  });
+
+  describe("AI assessment packs", () => {
+    const PAID_AT = new Date("2027-02-01T09:00:00Z");
+
+    const packCheckout = (
+      stripeSessionId = "cs_pack_1",
+      priceCode = BILLING_PRICE_CODE.AI_ASSESSMENTS_100,
+      quantity = 1
+    ) =>
+      BillingCheckout.create({
+        tenantId,
+        userId: new Types.ObjectId(),
+        priceCode,
+        priceVersion: 1,
+        cataloguePriceId: new Types.ObjectId(),
+        termsVersion: "2026-12-01",
+        termsAcceptedAt: PAID_AT,
+        stripeSessionId,
+        quantity,
+        status: CHECKOUT_STATUS.OPEN,
+      });
+
+    const paid = (overrides: Record<string, unknown> = {}, type = "checkout.session.completed") =>
+      event(type, {
+        id: "cs_pack_1",
+        object: "checkout.session",
+        mode: "payment",
+        subscription: null,
+        payment_status: "paid",
+        client_reference_id: tenantId.toString(),
+        ...overrides,
+      });
+
+    const handle = (stripeEvent: Stripe.Event, now = PAID_AT) => processStripeEvent(stripeEvent, { ...deps, now });
+    const packs = () => BillingAssessmentPack.find({ tenantId }).sort({ purchasedAt: 1 }).lean();
+
+    it("adds the pack once the card payment is in", async () => {
+      const checkout = await packCheckout();
+
+      await handle(paid());
+
+      expect(await packs()).toEqual([
+        expect.objectContaining({
+          checkoutId: checkout._id,
+          priceCode: BILLING_PRICE_CODE.AI_ASSESSMENTS_100,
+          assessments: 100,
+          remaining: 100,
+          purchasedAt: PAID_AT,
+          expiresAt: null,
+        }),
+      ]);
+      expect((await BillingCheckout.findById(checkout._id).lean())?.status).toBe(CHECKOUT_STATUS.COMPLETED);
+    });
+
+    it("multiplies by the quantity bought", async () => {
+      await packCheckout("cs_pack_1", BILLING_PRICE_CODE.AI_ASSESSMENTS_500, 3);
+
+      await handle(paid());
+
+      expect(await packs()).toEqual([expect.objectContaining({ assessments: 1500, remaining: 1500 })]);
+    });
+
+    it("waits for a Bacs payment to clear", async () => {
+      await packCheckout();
+
+      await handle(paid({ payment_status: "unpaid" }));
+      expect(await packs()).toHaveLength(0);
+
+      await handle(paid({}, "checkout.session.async_payment_succeeded"), new Date("2027-02-04T09:00:00Z"));
+      expect(await packs()).toEqual([
+        expect.objectContaining({ remaining: 100, purchasedAt: new Date("2027-02-04T09:00:00Z") }),
+      ]);
+    });
+
+    it("gives nothing when a Bacs payment fails", async () => {
+      await packCheckout();
+
+      await handle(paid({ payment_status: "unpaid" }, "checkout.session.async_payment_failed"));
+
+      expect(await packs()).toHaveLength(0);
+    });
+
+    it("adds the pack only once for a checkout reported more than once", async () => {
+      await packCheckout();
+
+      await handle(paid());
+      await handle(paid({}, "checkout.session.async_payment_succeeded"), new Date("2027-02-02T09:00:00Z"));
+
+      expect(await packs()).toEqual([expect.objectContaining({ remaining: 100, purchasedAt: PAID_AT })]);
+    });
+
+    it("keeps separate purchases as separate packs", async () => {
+      await packCheckout("cs_pack_1");
+      await packCheckout("cs_pack_2", BILLING_PRICE_CODE.AI_ASSESSMENTS_500);
+
+      await handle(paid());
+      await handle(paid({ id: "cs_pack_2" }), new Date("2027-02-02T09:00:00Z"));
+
+      expect((await packs()).map((p) => p.assessments)).toEqual([100, 500]);
+    });
+
+    it("doesn't touch the Single pass", async () => {
+      await packCheckout();
+
+      await handle(paid());
+
+      expect((await BillingAccount.findOne({ tenantId }).lean())?.singlePassEndsAt ?? null).toBeNull();
+    });
+
+    it("records the pack invoice as an AI assessments payment", async () => {
+      await BillingAccount.create({ tenantId, stripeCustomerId: "cus_1" });
+      fake.invoiceStore.set("in_1", {
+        id: "in_1",
+        object: "invoice",
+        customer: "cus_1",
+        currency: "gbp",
+        status: "paid",
+        subtotal: 2500,
+        total_excluding_tax: 2500,
+        total_taxes: [{ amount: 500, tax_behavior: "exclusive" }],
+        total: 3000,
+        status_transitions: { paid_at: unix(PAID_AT) },
+        parent: null,
+        lines: {
+          data: [
+            {
+              pricing: {
+                type: "price_details",
+                price_details: { price: await priceIdFor(BILLING_PRICE_CODE.AI_ASSESSMENTS_100) },
+              },
+            },
+          ],
+        },
+        payments: { data: [{ status: "paid", payment: { type: "payment_intent", payment_intent: "pi_1" } }] },
+      });
+
+      await handle(event("invoice.paid", { id: "in_1", object: "invoice" }));
+
+      expect(await paymentDoc()).toMatchObject({
+        type: PAYMENT_TYPE.AI_ASSESSMENTS,
+        status: PAYMENT_STATUS.PAID,
+        grossAmount: 3000,
+        priceCode: BILLING_PRICE_CODE.AI_ASSESSMENTS_100,
         stripeSubscriptionId: null,
       });
     });

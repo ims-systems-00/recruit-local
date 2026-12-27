@@ -47,7 +47,13 @@ export default async function JobDetailsPage({ params }: PageProps) {
     {
       value: 'applicants',
       label: 'Applicants',
-      component: <Applicants jobId={jobData._id} jobTitle={jobData.title} />,
+      component: (
+        <Applicants
+          jobId={jobData._id}
+          jobTitle={jobData.title}
+          jobStatus={jobData.status}
+        />
+      ),
     },
 
     // {

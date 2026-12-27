@@ -35,6 +35,7 @@ export const ALL_APPLICATION_FIELDS = [
   // --- Ranking (application-ranking queue) ---
   'matchScore',
   'matchBreakdown',
+  'assessmentStatus',
 
   // --- Job Profile Plugin (JobProfileInput) ---
   'jobProfileId',
@@ -94,6 +95,7 @@ const CANDIDATE_READ_FIELDS = omitFields([
   'rank',
   'matchScore',
   'matchBreakdown',
+  'assessmentStatus',
   'answers',
   'answers.expectedAnswer',
 ]);

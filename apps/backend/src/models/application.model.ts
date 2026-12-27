@@ -85,7 +85,7 @@ export interface ApplicationInput extends JobProfileInput, IBoardableInput, Tena
    * clients — not in `ALL_APPLICATION_FIELDS`.
    */
   rankingVersion?: number;
-  // set when ranking was skipped, server-only for now
+  // set when ranking was skipped
   assessmentStatus?: APPLICATION_ASSESSMENT_STATUS_ENUMS;
 }
 

@@ -50,7 +50,7 @@ export const checkoutQuote = async ({ req }: ControllerParams) => {
   return new ApiResponse({
     message: "Checkout summary.",
     statusCode: StatusCodes.OK,
-    data: await checkoutService.getQuote(req.body.priceCode, { tenantId }),
+    data: await checkoutService.getQuote(req.body.priceCode, { tenantId, quantity: req.body.quantity }),
     fieldName: "quote",
   });
 };

@@ -76,6 +76,15 @@ export const PRICING_PLANS: PricingPlanConfig[] = [
 
 export const SINGLE_ADVERT_DESCRIPTION = "For one-time hiring. No subscription, pay per advert.";
 
+/** AI assessment packs, in display order, and how many assessments each one adds. */
+export const ASSESSMENT_PACKS: Array<{ priceCode: BILLING_PRICE_CODE; name: string; assessments: number }> = [
+  { priceCode: BILLING_PRICE_CODE.AI_ASSESSMENTS_100, name: "Extra 100 AI assessments", assessments: 100 },
+  { priceCode: BILLING_PRICE_CODE.AI_ASSESSMENTS_500, name: "Extra 500 AI assessments", assessments: 500 },
+];
+
+/** Most packs of one size in a single checkout, so a typo can't make a huge invoice. */
+export const MAX_PACKS_PER_CHECKOUT = 10;
+
 /** Days each Single purchase adds to the tenant's pass. */
 export const SINGLE_PASS_DAYS = 30;
 

@@ -3,6 +3,7 @@ import * as yup from 'yup';
 import { objectIdSchema, cursorPaginationSchema } from '@/services/shared';
 import { JobData } from '../jobs/job.type';
 import {
+  APPLICATION_ASSESSMENT_STATUS_ENUMS,
   ApplicationJobProfileDto,
   ApplicationMatchPartDto,
   ProfileSkillResponseDto,
@@ -75,6 +76,11 @@ export const applicationSchema = yup.object({
   // behind it. `matchBreakdown` is absent until the application is ranked.
   matchScore: yup.number().optional(),
   matchBreakdown: yup.mixed<ApplicationMatchPartDto[]>().optional(),
+  // employers only, set when the application was skipped
+  assessmentStatus: yup
+    .mixed<APPLICATION_ASSESSMENT_STATUS_ENUMS>()
+    .oneOf(Object.values(APPLICATION_ASSESSMENT_STATUS_ENUMS))
+    .optional(),
   statusId: objectIdSchema.required(),
   reference: yup.string().nullable().optional(),
   resume: applicationFileSchema,

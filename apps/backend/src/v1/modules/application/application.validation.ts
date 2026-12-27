@@ -1,4 +1,5 @@
 import Joi from "joi";
+import { APPLICATION_ASSESSMENT_STATUS_ENUMS } from "@rl/types";
 import { objectIdValidation } from "../../../common/helper/validate";
 
 const awsStorageSchema = Joi.object({
@@ -68,6 +69,10 @@ export const moveBoardItemBodySchema = Joi.object({
   targetIndex: Joi.number().integer().min(0).required().label("Target Index"),
 });
 
+export const assessWaitingBodySchema = Joi.object({
+  jobId: Joi.string().custom(objectIdValidation).required().label("Job ID"),
+});
+
 export const idParamsSchema = Joi.object({
   id: Joi.string().custom(objectIdValidation).required().label("Application ID"),
 });
@@ -104,6 +109,15 @@ export const listQuerySchema = Joi.object({
   statusId: Joi.string().custom(objectIdValidation),
   reference: Joi.string().trim().max(200),
   matchScore: Joi.object({ gte: Joi.number(), lte: Joi.number() }),
+  // a bare value or ?assessmentStatus[in][]=..., the shape oneOf reads
+  assessmentStatus: Joi.alternatives().try(
+    Joi.string().valid(...Object.values(APPLICATION_ASSESSMENT_STATUS_ENUMS)),
+    Joi.object({
+      in: Joi.array()
+        .items(Joi.string().valid(...Object.values(APPLICATION_ASSESSMENT_STATUS_ENUMS)))
+        .single(),
+    })
+  ),
 });
 
 const isValidTimeZone = (value: string, helpers: Joi.CustomHelpers) => {

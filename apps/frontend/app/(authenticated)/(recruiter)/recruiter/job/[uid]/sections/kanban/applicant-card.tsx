@@ -9,7 +9,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Application } from '@/services/application/application.type';
-import { overallMatchPercent } from '@/services/application/application.match';
+import {
+  notAssessedReason,
+  overallMatchPercent,
+} from '@/services/application/application.match';
+import { NotAssessedBadge } from '../not-assessed-badge';
+import { AssessMenuItem } from '../assess-actions';
 import { Avatar } from '@/components/ui/avatar';
 import { AvatarFallback } from '@radix-ui/react-avatar';
 import moment from 'moment';
@@ -72,6 +77,7 @@ export function ApplicantCardContent({
   handleProps?: HTMLAttributes<HTMLSpanElement>;
 }) {
   const matchPercent = overallMatchPercent(applicant);
+  const notAssessed = notAssessedReason(applicant);
 
   return (
     <div className="bg-bg-gray-soft-primary p-spacing-2xl flex flex-col gap-spacing-4xl rounded-2xl border border-border-gray-secondary shadow-xs">
@@ -102,6 +108,7 @@ export function ApplicantCardContent({
                 View Details
               </Link>
             </DropdownMenuItem>
+            <AssessMenuItem application={applicant} />
             {/* <DropdownMenuItem>Edit</DropdownMenuItem>
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
@@ -133,9 +140,13 @@ export function ApplicantCardContent({
       {/* Match, and applied date/time */}
       <div className="flex items-center justify-between">
         {/* Left empty until scored; it still holds the dates to the right. */}
-        <span className=" text-label-sm font-label-sm-strong! text-text-gray-tertiary">
-          {matchPercent != null && `${matchPercent}% match`}
-        </span>
+        {notAssessed ? (
+          <NotAssessedBadge reason={notAssessed} />
+        ) : (
+          <span className=" text-label-sm font-label-sm-strong! text-text-gray-tertiary">
+            {matchPercent != null && `${matchPercent}% match`}
+          </span>
+        )}
         <div className=" flex gap-spacing-sm items-center">
           <span className="flex items-center gap-spacing-2xs bg-others-gray-gray-zero py-spacing-3xs px-spacing-md rounded-full border border-others-gray-light ">
             <Calendar size={12} className=" text-others-gray-default" />

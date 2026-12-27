@@ -15,6 +15,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { useUsage } from '@/services/billing';
 import {
   BOUGHT_CREDITS,
   MONTHLY_ALLOWANCES,
@@ -37,12 +38,14 @@ function AllowanceSectionGrid({
   emptyDescription,
   emptyActionLabel,
   emptyActionHref,
+  onActionClick,
 }: {
   items: UsageAllowanceItem[];
   emptyTitle: string;
   emptyDescription: string;
   emptyActionLabel: string;
   emptyActionHref: string;
+  onActionClick?: (item: UsageAllowanceItem) => void;
 }) {
   if (items.length === 0) {
     return (
@@ -58,18 +61,50 @@ function AllowanceSectionGrid({
   return (
     <div className={getCardGridClass(items.length)}>
       {items.map((item) => (
-        <UsageAllowanceCard key={item.id} item={item} />
+        <UsageAllowanceCard
+          key={item.id}
+          item={item}
+          onActionClick={onActionClick}
+        />
       ))}
     </div>
   );
 }
 
+// the pack total isn't tracked here, so the card shows what's left
+const extraAssessmentsCard = (
+  remaining: number,
+  canBuy: boolean,
+): UsageAllowanceItem => ({
+  id: 'extra-ai-assessments',
+  title: 'Extra AI assessments',
+  status: remaining === 0 ? 'none_left' : 'enough_left',
+  remaining,
+  remainingUnit: 'Left',
+  used: 0,
+  total: 0,
+  usedLabel: 'Used after your monthly allowance',
+  actionLabel: canBuy ? 'Buy more' : 'Ask your admin',
+});
+
+/** onBuyAssessments is left out for people who can't buy. */
 export default function UsageTabView({
   subscription,
+  onBuyAssessments,
 }: {
   subscription: SubscriptionDto;
+  onBuyAssessments?: () => void;
 }) {
   const [attentionOpen, setAttentionOpen] = useState(true);
+  const { usage } = useUsage();
+  const extraAssessments = usage?.aiAssessmentsPerMonth?.extraRemaining;
+  const boughtCredits =
+    extraAssessments === undefined
+      ? BOUGHT_CREDITS
+      : [
+          extraAssessmentsCard(extraAssessments, !!onBuyAssessments),
+          ...BOUGHT_CREDITS,
+        ];
 
   const planDisplayName = subscription.name.toLowerCase().includes('plan')
     ? subscription.name
@@ -258,26 +293,9 @@ export default function UsageTabView({
           </p>
         </div>
 
-        <div className="rounded-xl border border-border-gray-secondary bg-bg-white px-spacing-2xl py-spacing-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-spacing-md">
-          <div className="flex items-start sm:items-center gap-spacing-md">
-            <AlertCircle className="size-4 text-fg-warning shrink-0 mt-0.5 sm:mt-0" />
-            <p className="text-body-xs text-text-gray-tertiary">
-              <span className="font-label-xs-strong! text-text-gray-primary">
-                Use them by 4 April 2027 (in 11 months).
-              </span>{' '}
-              Unused credits are lost after that.
-            </p>
-          </div>
-          <Link
-            href="/recruiter/upgrade-plan/plan-limits"
-            className="text-label-xs font-label-xs-strong! text-text-brand-primary hover:underline shrink-0"
-          >
-            Buy more credits
-          </Link>
-        </div>
-
         <AllowanceSectionGrid
-          items={BOUGHT_CREDITS}
+          items={boughtCredits}
+          onActionClick={onBuyAssessments}
           emptyTitle="You have no Bought credits yet"
           emptyDescription="Add smaller extras like social promotion or job board distribution without changing your plan. You can remove them any time."
           emptyActionLabel="Browse Credits"

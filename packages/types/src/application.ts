@@ -163,6 +163,8 @@ export interface ApplicationResponseDto {
    * unranked application's `matchScore` of 0 is told apart from a real 0.
    */
   matchBreakdown?: ApplicationMatchPartDto[];
+  /** Why the application has no AI assessment. Absent once it is assessed. Employers only. */
+  assessmentStatus?: APPLICATION_ASSESSMENT_STATUS_ENUMS;
   coverLetter?: string;
   resumeId?: string | null;
   caseStudyId?: string[];
@@ -180,6 +182,16 @@ export interface ApplicationResponseDto {
   jobProfile?: ApplicationJobProfileDto;
   resume?: ApplicationFileDto;
   caseStudies?: ApplicationFileDto[];
+}
+
+/** What `POST /applications/:id/assess` and `POST /applications/assess-waiting` queued. */
+export interface AssessApplicationsResponseDto {
+  /** Sent for assessment, oldest first. Scores arrive once the queue has run. */
+  queued: number;
+  /** The job's applications still not assessed after this. */
+  stillWaiting: number;
+  /** When the monthly allowance resets. Null without a paid plan. */
+  resetsAt: string | null;
 }
 
 export type JobOverviewRange = 'week' | 'month';
@@ -224,4 +236,6 @@ export interface JobOverviewResponseDto {
   daily: JobOverviewDailyDto[];
   stages: JobOverviewStageDto[] | null;
   matchScore: JobOverviewMatchScoreDto | null;
+  /** Applications with an `assessmentStatus`. Null when the caller may not read it. */
+  notAssessed: number | null;
 }

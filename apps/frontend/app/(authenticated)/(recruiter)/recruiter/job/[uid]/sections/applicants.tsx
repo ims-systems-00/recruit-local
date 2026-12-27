@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/sheet';
 import CreateEditStatusForm from './create-edit-status-form';
 import { usePageContext } from '@/components/ai-chat/page-context';
+import { AssessProvider, AssessWaitingButton } from './assess-actions';
 
 /** Job titles have no length limit on the server; the page summary is capped at 300. */
 const TITLE_CHARS = 80;
@@ -20,9 +21,11 @@ const TITLE_CHARS = 80;
 export default function Applicants({
   jobId,
   jobTitle,
+  jobStatus,
 }: {
   jobId: string;
   jobTitle?: string;
+  jobStatus?: string;
 }) {
   const [isListView, setIsListView] = useState(false);
   const [open, setOpen] = useState(false);
@@ -48,7 +51,7 @@ export default function Applicants({
   });
 
   return (
-    <>
+    <AssessProvider jobId={jobId} jobStatus={jobStatus}>
       <div className="space-y-spacing-4xl">
         {/* header section */}
         <div className=" flex justify-between items-center">
@@ -56,6 +59,7 @@ export default function Applicants({
             Applicants
           </p>
           <div className=" flex items-center gap-spacing-2xl">
+            <AssessWaitingButton jobId={jobId} />
             <Button
               onClick={() => setOpen(true)}
               className="flex gap-spacing-2xs items-center bg-bg-brand-solid-primary h-10 text-white! rounded-lg text-label-sm font-label-sm-strong!"
@@ -113,6 +117,6 @@ export default function Applicants({
           </div>
         </SheetContent>
       </Sheet>
-    </>
+    </AssessProvider>
   );
 }

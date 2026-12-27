@@ -60,6 +60,12 @@ export const CATALOGUE_PRODUCTS: CatalogueProduct[] = [
     name: TIER_DISPLAY_NAMES[PLAN_TIER.GOLD],
     description: "RecruitLocal plan, billed annually.",
   },
+  {
+    code: BILLING_PRODUCT_CODE.AI_ASSESSMENTS,
+    tier: null,
+    name: "Extra AI assessments",
+    description: "One-off pack of AI candidate assessments, used after the monthly allowance. Never renews.",
+  },
 ];
 
 const annualPlan = (productCode: BILLING_PRODUCT_CODE, priceCode: BILLING_PRICE_CODE, unitAmount: number) => ({
@@ -70,6 +76,18 @@ const annualPlan = (productCode: BILLING_PRODUCT_CODE, priceCode: BILLING_PRICE_
   taxCode: DEFAULT_TAX_CODE,
   interval: BILLING_INTERVAL.YEAR,
   minimumTermMonths: 12,
+  status: CATALOGUE_PRICE_STATUS.ACTIVE,
+  effectiveFrom: LAUNCH,
+});
+
+const assessmentPack = (priceCode: BILLING_PRICE_CODE, unitAmount: number) => ({
+  productCode: BILLING_PRODUCT_CODE.AI_ASSESSMENTS,
+  priceCode,
+  version: 1,
+  unitAmount,
+  taxCode: DEFAULT_TAX_CODE,
+  interval: BILLING_INTERVAL.ONE_OFF,
+  minimumTermMonths: 0,
   status: CATALOGUE_PRICE_STATUS.ACTIVE,
   effectiveFrom: LAUNCH,
 });
@@ -89,6 +107,8 @@ export const CATALOGUE: CatalogueEntry[] = [
   annualPlan(BILLING_PRODUCT_CODE.BRONZE, BILLING_PRICE_CODE.BRONZE_ANNUAL, 118800),
   annualPlan(BILLING_PRODUCT_CODE.SILVER, BILLING_PRICE_CODE.SILVER_ANNUAL, 238800),
   annualPlan(BILLING_PRODUCT_CODE.GOLD, BILLING_PRICE_CODE.GOLD_ANNUAL, 598800),
+  assessmentPack(BILLING_PRICE_CODE.AI_ASSESSMENTS_100, 2500),
+  assessmentPack(BILLING_PRICE_CODE.AI_ASSESSMENTS_500, 9900),
 ];
 
 /** Stripe product ids are set by us, so re-running the sync finds the same product. */

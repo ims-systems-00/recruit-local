@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { CHECKOUT_STATUS, SUBSCRIPTION_STATUS } from '@rl/types';
 import { formatDate } from '@/lib/utils';
-import { useCheckoutStatus } from '@/services/billing';
+import { isAssessmentPack, useCheckoutStatus } from '@/services/billing';
 
 const UPGRADE_PLAN_PATH = '/recruiter/upgrade-plan';
 
@@ -36,6 +36,14 @@ export default function CheckoutReturnNotice() {
 
     if (checkout?.status === CHECKOUT_STATUS.EXPIRED) {
       toast.error('This checkout expired before it was paid. Please try again.');
+    } else if (checkout?.assessments) {
+      toast.success(
+        `${checkout.assessments} AI assessments added. Use "Assess waiting" on a job to assess applications that were skipped.`,
+      );
+    } else if (checkout && isAssessmentPack(checkout.priceCode)) {
+      toast.info(
+        'Your payment is processing. Your AI assessments are added once it clears.',
+      );
     } else if (checkout?.passEndsAt) {
       toast.success(
         `Your Single pass is active until ${formatDate(checkout.passEndsAt)}. You can post your job now.`,

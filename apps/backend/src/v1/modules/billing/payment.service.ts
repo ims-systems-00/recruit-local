@@ -1,11 +1,12 @@
 import Stripe from "stripe";
 import { ClientSession } from "mongoose";
-import { PAYMENT_STATUS, PAYMENT_TYPE, SUBSCRIPTION_STATUS } from "@rl/types";
+import { BILLING_PRICE_CODE, PAYMENT_STATUS, PAYMENT_TYPE, SUBSCRIPTION_STATUS } from "@rl/types";
 import { logger } from "../../../common/helper/logger";
 import { BillingSubscription } from "../../../models/billing-subscription.model";
 import { CataloguePrice } from "../../../models/catalogue-price.model";
 import { Payment } from "../../../models/payment.model";
 import { getGracePeriodDays } from "./billing.config";
+import { isAssessmentPack } from "./assessment-pack.service";
 import { invoiceTaxAmount } from "./billing.dto";
 import { addDays, fromUnix, idOf } from "./billing.utils";
 import { prepareSubscriptionSync, resolveTenantId, retrieveSubscription } from "./subscription-sync.service";
@@ -19,6 +20,12 @@ const nextPaymentStatus = (current: PAYMENT_STATUS | undefined, outcome: Invoice
   if (current && REFUND_STATUSES.includes(current)) return current;
   if (outcome === "failed" && current === PAYMENT_STATUS.PAID) return current;
   return outcome === "paid" ? PAYMENT_STATUS.PAID : PAYMENT_STATUS.FAILED;
+};
+
+const paymentTypeFor = (stripeSubscriptionId: string | null, priceCode?: BILLING_PRICE_CODE | null) => {
+  if (stripeSubscriptionId) return PAYMENT_TYPE.SUBSCRIPTION;
+  if (isAssessmentPack(priceCode)) return PAYMENT_TYPE.AI_ASSESSMENTS;
+  return PAYMENT_TYPE.ADVERT;
 };
 
 /** Records an invoice as a payment and re-syncs its subscription; a failure starts the grace period once. */
@@ -62,7 +69,7 @@ export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now:
         {
           $set: {
             tenantId,
-            type: stripeSubscriptionId ? PAYMENT_TYPE.SUBSCRIPTION : PAYMENT_TYPE.ADVERT,
+            type: paymentTypeFor(stripeSubscriptionId, price?.priceCode),
             status: nextPaymentStatus(existing?.status, outcome),
             currency: invoice.currency,
             netAmount,

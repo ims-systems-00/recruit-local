@@ -8,6 +8,7 @@ import {
   addMonths,
   fromUnix,
   idOf,
+  monthlyPeriodEnd,
   monthlyPeriodStart,
   periodMonths,
   runInTransaction,
@@ -73,6 +74,26 @@ describe("billing utils", () => {
       const anchor = at("2027-05-01T00:00:00Z");
       expect(monthlyPeriodStart(anchor, anchor)).toEqual(anchor);
       expect(monthlyPeriodStart(anchor, at("2027-04-30T00:00:00Z"))).toEqual(anchor);
+    });
+  });
+
+  describe("monthlyPeriodEnd", () => {
+    const at = (iso: string) => new Date(iso);
+
+    it("ends on the anchor's day next month", () => {
+      const anchor = at("2027-01-14T09:00:00Z");
+      expect(monthlyPeriodEnd(anchor, at("2027-03-13T23:59:00Z"))).toEqual(at("2027-03-14T09:00:00Z"));
+      expect(monthlyPeriodEnd(anchor, at("2027-03-14T09:00:00Z"))).toEqual(at("2027-04-14T09:00:00Z"));
+    });
+
+    it("goes back to the anchor's day after a short month", () => {
+      const anchor = at("2027-01-31T10:00:00Z");
+      expect(monthlyPeriodEnd(anchor, at("2027-02-28T10:00:00Z"))).toEqual(at("2027-03-31T10:00:00Z"));
+    });
+
+    it("ends a month after the anchor when now is not past it", () => {
+      const anchor = at("2027-05-01T00:00:00Z");
+      expect(monthlyPeriodEnd(anchor, at("2027-04-30T00:00:00Z"))).toEqual(at("2027-06-01T00:00:00Z"));
     });
   });
 

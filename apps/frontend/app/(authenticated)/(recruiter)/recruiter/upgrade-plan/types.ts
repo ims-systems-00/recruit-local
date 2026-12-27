@@ -5,6 +5,8 @@ export interface AddonItem {
   name: string;
   description: string;
   priceLabel: string;
+  /** On sale now; the rest show as coming soon. */
+  buyable?: boolean;
 }
 
 export type AllowanceStatus = 'enough_left' | 'running_low' | 'none_left';

@@ -74,24 +74,26 @@ describe("syncCatalogue", () => {
   it("creates the products, prices, tax rate and portal on first run", async () => {
     await sync();
 
-    expect([...fake.productStore.keys()].sort()).toEqual(["rl_ad_30", "rl_br", "rl_go", "rl_si"]);
+    expect([...fake.productStore.keys()].sort()).toEqual(["rl_ad_30", "rl_ai", "rl_br", "rl_go", "rl_si"]);
     expect([...fake.productStore.values()].every((p) => p.tax_code === "txcd_10103001")).toBe(true);
 
     const prices = [...fake.priceStore.values()];
     expect(prices.map((p) => [p.lookup_key, p.unit_amount]).sort()).toEqual([
       ["RL-AD-30", 4900],
+      ["RL-AI-100", 2500],
+      ["RL-AI-500", 9900],
       ["RL-BR-A", 118800],
       ["RL-GO-A", 598800],
       ["RL-SI-A", 238800],
     ]);
     prices.forEach((p) => {
       expect(p.tax_behavior).toBe("exclusive");
-      expect(p.recurring).toEqual(p.lookup_key === "RL-AD-30" ? null : { interval: "year" });
+      expect(p.recurring).toEqual(p.lookup_key!.endsWith("-A") ? { interval: "year" } : null);
       expect(p.currency).toBe("gbp");
     });
 
     const docs = await CataloguePrice.find().lean();
-    expect(docs).toHaveLength(4);
+    expect(docs).toHaveLength(6);
     const advert = docs.find((d) => d.priceCode === BILLING_PRICE_CODE.ADVERT)!;
     expect(advert).toMatchObject({ status: CATALOGUE_PRICE_STATUS.ACTIVE, unitAmount: 4900 });
     expect(advert.stripePriceId).toEqual(expect.any(String));
@@ -199,7 +201,7 @@ describe("syncCatalogue", () => {
 
     await sync();
 
-    expect(fake.priceStore.size).toBe(4);
+    expect(fake.priceStore.size).toBe(6);
     const silver = (await priceDoc(1))!;
     expect(fake.priceStore.has(silver.stripePriceId!)).toBe(true);
   });
