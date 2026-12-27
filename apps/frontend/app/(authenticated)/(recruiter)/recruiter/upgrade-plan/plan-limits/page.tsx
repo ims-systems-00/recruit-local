@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { BUY_ASSESSMENTS_HREF, useUsage } from '@/services/billing';
 import UpgradePlanBreadcrumb from '../components/upgrade-plan-breadcrumb';
 import QuantityStepper from '../components/quantity-stepper';
 import UsageAllowanceCard from '../components/usage-allowance-card';
@@ -24,6 +25,8 @@ import {
   OTHER_PLAN_LIMITS_ONE_OFF,
 } from '../data';
 import { AddonItem, AllowanceStatus, UsageAllowanceItem } from '../types';
+import { extraAssessmentsCard } from '../usage-cards';
+import { useCanBuyAssessments } from '../hooks/use-can-buy-assessments';
 
 type StatusFilter = 'all' | AllowanceStatus;
 
@@ -39,6 +42,20 @@ export default function SeeOtherPlanLimitsPage() {
   const [activeTab, setActiveTab] = useState<'monthly' | 'one-off'>('monthly');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const { usage } = useUsage();
+  const canBuyAssessments = useCanBuyAssessments();
+  const assessments = usage?.aiAssessmentsPerMonth;
+  const oneOffLimits =
+    assessments?.extraRemaining === undefined || canBuyAssessments === null
+      ? OTHER_PLAN_LIMITS_ONE_OFF
+      : [
+          extraAssessmentsCard(
+            assessments,
+            canBuyAssessments,
+            BUY_ASSESSMENTS_HREF,
+          ),
+          ...OTHER_PLAN_LIMITS_ONE_OFF,
+        ];
 
   const totalSelected = useMemo(
     () => Object.values(quantities).reduce((sum, qty) => sum + qty, 0),
@@ -233,7 +250,7 @@ export default function SeeOtherPlanLimitsPage() {
 
           <TabsContent value="one-off" className="space-y-spacing-4xl mt-0">
             {renderAllowancesGrid(
-              OTHER_PLAN_LIMITS_ONE_OFF,
+              oneOffLimits,
               'You have no one-off add-ons yet',
             )}
             {renderExtrasTable(

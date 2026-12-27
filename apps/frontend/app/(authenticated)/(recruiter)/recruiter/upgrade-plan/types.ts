@@ -11,14 +11,6 @@ export interface AddonItem {
 
 export type AllowanceStatus = 'enough_left' | 'running_low' | 'none_left';
 
-export interface AttentionAllowanceItem {
-  id: string;
-  title: string;
-  statusText: string;
-  actionLabel: string;
-  actionHref: string;
-}
-
 export interface UsageAllowanceItem {
   id: string;
   title: string;

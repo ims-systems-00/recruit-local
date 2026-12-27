@@ -22,15 +22,18 @@ const usableFilter = (tenantId: string | Types.ObjectId, now: Date) => ({
   $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
 });
 
-/** Bought assessments the tenant can still use. */
+/** Bought assessments the tenant can still use, and how many those packs started with. */
 export const packBalance = async (
   tenantId: string | Types.ObjectId,
   { now = new Date(), session }: { now?: Date; session?: ClientSession } = {}
 ) => {
-  const packs = await BillingAssessmentPack.find(usableFilter(tenantId, now), { remaining: 1 })
+  const packs = await BillingAssessmentPack.find(usableFilter(tenantId, now), { remaining: 1, assessments: 1 })
     .session(session ?? null)
     .lean();
-  return packs.reduce((total, pack) => total + pack.remaining, 0);
+  return packs.reduce(
+    (balance, pack) => ({ remaining: balance.remaining + pack.remaining, total: balance.total + pack.assessments }),
+    { remaining: 0, total: 0 }
+  );
 };
 
 /** Takes one assessment from the oldest usable pack. Null when there's none left. */

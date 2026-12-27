@@ -436,7 +436,7 @@ describe("getUsage", () => {
   it("gives a tenant with no plan no room", async () => {
     expect(await getUsage(new Types.ObjectId(), { now: NOW })).toEqual({
       liveJobs: { used: 0, limit: 0 },
-      aiAssessmentsPerMonth: { used: 0, limit: 0, extraRemaining: 0 },
+      aiAssessmentsPerMonth: { used: 0, limit: 0, extraRemaining: 0, extraTotal: 0 },
     });
   });
 
@@ -446,7 +446,7 @@ describe("getUsage", () => {
 
     expect(await getUsage(tenantId, { now: NOW })).toEqual({
       liveJobs: { used: 0, limit: 1 },
-      aiAssessmentsPerMonth: { used: 0, limit: 0, extraRemaining: 0 },
+      aiAssessmentsPerMonth: { used: 0, limit: 0, extraRemaining: 0, extraTotal: 0 },
     });
   });
 
@@ -460,6 +460,7 @@ describe("getUsage", () => {
       used: 7,
       limit: 500,
       extraRemaining: 0,
+      extraTotal: 0,
     });
   });
 });
@@ -550,6 +551,7 @@ describe("bought AI assessment packs", () => {
       used: 100,
       limit: 100,
       extraRemaining: 8,
+      extraTotal: 100,
     });
   });
 
@@ -627,5 +629,20 @@ describe("bought AI assessment packs", () => {
     const { remaining } = await getRemaining(tenantId, "aiAssessmentsPerMonth", { now: NOW });
 
     expect(remaining).toBe(35);
+  });
+
+  it("reports the bought total from packs that still have some left", async () => {
+    const tenantId = new Types.ObjectId();
+    await buySinglePass(tenantId);
+    await addPack(tenantId, 30);
+    await addPack(tenantId, 0);
+    await addPack(tenantId, 40, new Date(NOW.getTime() - 5 * DAY), new Date(NOW.getTime() - DAY));
+
+    expect((await getUsage(tenantId, { now: NOW })).aiAssessmentsPerMonth).toEqual({
+      used: 0,
+      limit: 0,
+      extraRemaining: 30,
+      extraTotal: 100,
+    });
   });
 });

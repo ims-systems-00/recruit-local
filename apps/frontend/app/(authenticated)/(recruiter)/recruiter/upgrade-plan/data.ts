@@ -1,8 +1,4 @@
-import {
-  AddonItem,
-  AttentionAllowanceItem,
-  UsageAllowanceItem,
-} from './types';
+import { AddonItem, UsageAllowanceItem } from './types';
 
 export const MONTHLY_ADDONS: AddonItem[] = [
   {
@@ -89,43 +85,7 @@ export const ONE_OFF_ADDONS: AddonItem[] = [
   },
 ];
 
-export const USAGE_ATTENTION_ITEMS: AttentionAllowanceItem[] = [
-  {
-    id: 'featured-adverts',
-    title: 'Featured adverts',
-    statusText: 'None Left',
-    actionLabel: 'Buy more',
-    actionHref: '/recruiter/upgrade-plan/plan-limits',
-  },
-  {
-    id: 'employer-users',
-    title: 'Employer users',
-    statusText: 'None Left',
-    actionLabel: 'Upgrade Plan',
-    actionHref: '/recruiter/upgrade-plan/plans',
-  },
-  {
-    id: 'ai-advert-matching',
-    title: 'AI advert matching',
-    statusText: '85 % used',
-    actionLabel: 'Buy more',
-    actionHref: '/recruiter/upgrade-plan/plan-limits',
-  },
-];
-
 export const MONTHLY_ALLOWANCES: UsageAllowanceItem[] = [
-  {
-    id: 'single-advert-ai-matching',
-    title: 'Single advert AI matching',
-    status: 'running_low',
-    remaining: 75,
-    remainingUnit: 'Left',
-    used: 425,
-    total: 500,
-    usedLabel: '425 of 500 used',
-    actionLabel: 'Buy more',
-    actionHref: '/recruiter/upgrade-plan/plan-limits',
-  },
   {
     id: 'featured-adverts',
     title: 'Featured adverts',
@@ -244,17 +204,6 @@ export const OTHER_PLAN_LIMITS_ONE_OFF: UsageAllowanceItem[] = [
     usedLabel: '80 of 100 used',
     actionLabel: 'Post Advert',
     actionHref: '/recruiter/jobs',
-  },
-  {
-    id: 'oneoff-extra-ai-assessments',
-    title: 'Extra 100 AI Assessments',
-    status: 'none_left',
-    remaining: 0,
-    remainingUnit: 'Left',
-    used: 100,
-    total: 100,
-    usedLabel: '100 of 100 used',
-    actionLabel: 'Buy more',
   },
   {
     id: 'oneoff-organic-social-promotion',
