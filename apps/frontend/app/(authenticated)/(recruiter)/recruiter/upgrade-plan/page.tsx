@@ -10,15 +10,14 @@ import CheckoutReturnNotice from './components/checkout-return-notice';
 import BuyAssessmentsDialog, {
   BuyAssessmentsLinkOpener,
 } from './components/buy-assessments-dialog';
-import { useCanBuyAssessments } from './hooks/use-can-buy-assessments';
+import { useAssessmentsAccess } from './hooks/use-assessments-access';
 
 export default function UpgradePlanPage() {
   const { subscription, entitlements, isLoading } = useBillingOverview();
-  const canBuyAssessments = useCanBuyAssessments();
+  const assessmentsAccess = useAssessmentsAccess();
   const [buyAssessmentsOpen, setBuyAssessmentsOpen] = useState(false);
-  const onBuyAssessments = canBuyAssessments
-    ? () => setBuyAssessmentsOpen(true)
-    : undefined;
+  const onBuyAssessments =
+    assessmentsAccess === 'buy' ? () => setBuyAssessmentsOpen(true) : undefined;
 
   const renderView = () => {
     if (isLoading) {

@@ -1,5 +1,9 @@
 import type { PlanLimitUsage } from '@rl/types';
-import { AllowanceStatus, UsageAllowanceItem } from './types';
+import {
+  AllowanceStatus,
+  AssessmentsAccess,
+  UsageAllowanceItem,
+} from './types';
 
 const statusFor = (remaining: number, total: number): AllowanceStatus => {
   if (remaining === 0) return 'none_left';
@@ -7,12 +11,25 @@ const statusFor = (remaining: number, total: number): AllowanceStatus => {
   return 'enough_left';
 };
 
-const buyLabel = (canBuy: boolean) => (canBuy ? 'Buy more' : 'Ask your admin');
+const actionFor = (
+  access: AssessmentsAccess,
+  buyLabel: string,
+  buyHref?: string,
+): Pick<UsageAllowanceItem, 'actionLabel' | 'actionHref'> => {
+  if (access === 'buy') return { actionLabel: buyLabel, actionHref: buyHref };
+  if (access === 'choose_plan') {
+    return {
+      actionLabel: 'Choose a plan',
+      actionHref: '/recruiter/upgrade-plan/plans',
+    };
+  }
+  return { actionLabel: 'Ask your admin' };
+};
 
 /** This month's AI assessments, or null when the plan has nothing to measure. */
 export const monthlyAssessmentsCard = (
   { used, limit }: PlanLimitUsage,
-  canBuy: boolean,
+  access: AssessmentsAccess,
 ): UsageAllowanceItem | null => {
   // null is no cap, 0 is no plan
   if (!limit) return null;
@@ -26,27 +43,28 @@ export const monthlyAssessmentsCard = (
     used,
     total: limit,
     usedLabel: `${used} of ${limit} used`,
-    actionLabel: buyLabel(canBuy),
+    ...actionFor(access, 'Buy more'),
   };
 };
 
 /** Bought AI assessments, counted over the packs that still have some left. Pass buyHref where the buy dialog isn't on the page. */
 export const extraAssessmentsCard = (
   { extraRemaining = 0, extraTotal = 0 }: PlanLimitUsage,
-  canBuy: boolean,
+  access: AssessmentsAccess,
   buyHref?: string,
-): UsageAllowanceItem => ({
-  id: 'extra-ai-assessments',
-  title: 'Extra AI assessments',
-  status: statusFor(extraRemaining, extraTotal),
-  remaining: extraRemaining,
-  remainingUnit: 'Left',
-  used: extraTotal - extraRemaining,
-  total: extraTotal,
-  usedLabel:
-    extraTotal > 0
+): UsageAllowanceItem => {
+  const bought = extraTotal > 0;
+  return {
+    id: 'extra-ai-assessments',
+    title: 'Extra AI assessments',
+    status: bought ? statusFor(extraRemaining, extraTotal) : undefined,
+    remaining: extraRemaining,
+    remainingUnit: 'Left',
+    used: extraTotal - extraRemaining,
+    total: extraTotal,
+    usedLabel: bought
       ? `${extraTotal - extraRemaining} of ${extraTotal} used`
       : 'None bought yet',
-  actionLabel: buyLabel(canBuy),
-  actionHref: canBuy ? buyHref : undefined,
-});
+    ...actionFor(access, bought ? 'Buy more' : 'Buy', buyHref),
+  };
+};

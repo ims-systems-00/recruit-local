@@ -26,7 +26,7 @@ import {
 } from '../data';
 import { AddonItem, AllowanceStatus, UsageAllowanceItem } from '../types';
 import { extraAssessmentsCard } from '../usage-cards';
-import { useCanBuyAssessments } from '../hooks/use-can-buy-assessments';
+import { useAssessmentsAccess } from '../hooks/use-assessments-access';
 
 type StatusFilter = 'all' | AllowanceStatus;
 
@@ -43,15 +43,15 @@ export default function SeeOtherPlanLimitsPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const { usage } = useUsage();
-  const canBuyAssessments = useCanBuyAssessments();
+  const assessmentsAccess = useAssessmentsAccess();
   const assessments = usage?.aiAssessmentsPerMonth;
   const oneOffLimits =
-    assessments?.extraRemaining === undefined || canBuyAssessments === null
+    assessments?.extraRemaining === undefined || assessmentsAccess === null
       ? OTHER_PLAN_LIMITS_ONE_OFF
       : [
           extraAssessmentsCard(
             assessments,
-            canBuyAssessments,
+            assessmentsAccess,
             BUY_ASSESSMENTS_HREF,
           ),
           ...OTHER_PLAN_LIMITS_ONE_OFF,

@@ -66,10 +66,10 @@ export default function UsageTabView({
   onBuyAssessments?: () => void;
 }) {
   const { usage } = useUsage();
-  const canBuy = !!onBuyAssessments;
+  const access = onBuyAssessments ? 'buy' : 'ask_admin';
   const assessments = usage?.aiAssessmentsPerMonth;
   const monthlyCard = assessments
-    ? monthlyAssessmentsCard(assessments, canBuy)
+    ? monthlyAssessmentsCard(assessments, access)
     : null;
   const monthlyAllowances = monthlyCard
     ? [monthlyCard, ...MONTHLY_ALLOWANCES]
@@ -77,7 +77,7 @@ export default function UsageTabView({
   const boughtCredits =
     assessments?.extraRemaining === undefined
       ? BOUGHT_CREDITS
-      : [extraAssessmentsCard(assessments, canBuy), ...BOUGHT_CREDITS];
+      : [extraAssessmentsCard(assessments, access), ...BOUGHT_CREDITS];
 
   const planDisplayName = subscription.name.toLowerCase().includes('plan')
     ? subscription.name

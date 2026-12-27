@@ -59,7 +59,7 @@ export default function UsageAllowanceCard({
         <h3 className="text-label-sm font-label-sm-strong! text-text-gray-primary">
           {item.title}
         </h3>
-        <AllowanceStatusBadge status={item.status} />
+        {item.status && <AllowanceStatusBadge status={item.status} />}
       </div>
 
       <div className="flex items-baseline gap-spacing-xs">

@@ -156,7 +156,10 @@ export default function SinglePassDashboardView({
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-spacing-3xl">
                   <UsageAllowanceCard
-                    item={extraAssessmentsCard(assessments, !!onBuyAssessments)}
+                    item={extraAssessmentsCard(
+                      assessments,
+                      onBuyAssessments ? 'buy' : 'ask_admin',
+                    )}
                     onActionClick={onBuyAssessments}
                   />
                 </div>
