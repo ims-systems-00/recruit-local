@@ -169,6 +169,7 @@ export default function SinglePassDashboardView({
             <AddonsComingSoonCard
               title="Monthly add-ons"
               addons={MONTHLY_ADDONS}
+              cannotBuyNote="Needs a plan"
               defaultOpen={false}
             />
             <AddonsComingSoonCard

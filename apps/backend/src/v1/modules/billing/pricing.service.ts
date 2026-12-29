@@ -26,7 +26,7 @@ type PriceDoc = Pick<ICataloguePriceDoc, "priceCode" | "status" | "unitAmount" |
   stripePriceId?: string | null;
 };
 
-const toAmount = (netAmount: number): PricingAmountDto => {
+export const toAmount = (netAmount: number): PricingAmountDto => {
   const { taxAmount, grossAmount } = calculateTax(netAmount);
   return { netAmount, taxAmount, grossAmount };
 };

@@ -1,7 +1,11 @@
 import { Types } from "mongoose";
-import { ENTITLEMENT_ACCESS, Entitlements, PLAN_TIER, SUBSCRIPTION_STATUS } from "@rl/types";
-import { BillingSubscription, IBillingSubscriptionDoc } from "../../../models/billing-subscription.model";
-import { PLAN_LIMITS } from "./billing.config";
+import { ENTITLEMENT_ACCESS, Entitlements, PLAN_TIER, PlanLimits, SUBSCRIPTION_STATUS } from "@rl/types";
+import {
+  BillingSubscription,
+  IBillingSubscriptionDoc,
+  ISubscriptionAddOn,
+} from "../../../models/billing-subscription.model";
+import { PLAN_ADDONS, PLAN_LIMITS } from "./billing.config";
 import { monthlyPeriodEnd, monthlyPeriodStart } from "./billing.utils";
 import { liveFeatureKeys } from "./feature.service";
 import { getPassEndsAt } from "./single-pass.service";
@@ -28,6 +32,17 @@ const currentAccess = async (tenantId: string | Types.ObjectId, now: Date) => {
     .sort({ currentPeriodEnd: -1 })
     .lean();
   return { subscription, access: subscriptionAccess(subscription, now) };
+};
+
+const limitsWithAddOns = (tier: PLAN_TIER, addOns: ISubscriptionAddOn[] = []): PlanLimits => {
+  const limits = { ...PLAN_LIMITS[tier] };
+  for (const { priceCode, quantity } of addOns) {
+    const limitKey = PLAN_ADDONS.find((addOn) => addOn.priceCode === priceCode)?.limitKey;
+    const limit = limitKey ? limits[limitKey] : null;
+    // null has no cap to raise
+    if (limitKey && limit !== null) limits[limitKey] = limit + quantity;
+  }
+  return limits;
 };
 
 /** True while the tenant's plan is paid up or inside its grace period. */
@@ -62,7 +77,7 @@ export const getEntitlements = async (tenantId: string | Types.ObjectId, now = n
     singlePassEndsAt,
     usagePeriodStart: periodAnchor ? monthlyPeriodStart(periodAnchor, now).toISOString() : null,
     usagePeriodEnd: periodAnchor ? monthlyPeriodEnd(periodAnchor, now).toISOString() : null,
-    limits: PLAN_LIMITS[tier],
+    limits: limitsWithAddOns(tier, paying ? subscription!.addOns : []),
     features: await liveFeatureKeys(tier),
   };
 };

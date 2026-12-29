@@ -4,6 +4,8 @@ import {
   type PlanLimitKey,
   type PricingPlanDto,
   type PricingResponseDto,
+  type SubscriptionAddOnDto,
+  type SubscriptionDto,
 } from '@rl/types';
 
 /** Plural, as each limit reads in counters and prompts. */
@@ -30,6 +32,31 @@ export const BUY_ASSESSMENTS_PARAM = 'ai-assessments';
 
 /** Opens the buy dialog on the Upgrade Plan page. */
 export const BUY_ASSESSMENTS_HREF = `/recruiter/upgrade-plan?buy=${BUY_ASSESSMENTS_PARAM}`;
+
+/** Most add-ons in a single purchase, same as the backend. */
+export const MAX_ADDONS_PER_PURCHASE = 10;
+
+export const BUY_SLOTS_PARAM = 'extra-live-slot';
+
+/** Opens the slot dialog on the Upgrade Plan page. */
+export const BUY_SLOTS_HREF = `/recruiter/upgrade-plan?buy=${BUY_SLOTS_PARAM}`;
+
+/** Such as "2 × Extra Live slot". */
+export const addOnsLabel = (addOns: SubscriptionAddOnDto[]) =>
+  addOns.map(({ name, quantity }) => `${quantity} × ${name}`).join(', ');
+
+export const addOnsAtRenewal = ({
+  addOns,
+  pendingAddOnRemoval,
+}: SubscriptionDto): SubscriptionAddOnDto[] =>
+  addOns
+    .map((addOn) => {
+      const ending = pendingAddOnRemoval?.addOns.find(
+        ({ priceCode }) => priceCode === addOn.priceCode,
+      );
+      return { ...addOn, quantity: addOn.quantity - (ending?.quantity ?? 0) };
+    })
+    .filter(({ quantity }) => quantity > 0);
 
 /** Pence to money, e.g. 118800 → "£1,188" and 4950 → "£49.50". fixed always shows pence. */
 export function formatPence(

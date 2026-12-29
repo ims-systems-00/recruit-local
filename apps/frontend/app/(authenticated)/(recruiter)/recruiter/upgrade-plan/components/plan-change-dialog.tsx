@@ -17,11 +17,12 @@ import {
 } from '@/components/ui/dialog';
 import { formatDate } from '@/lib/utils';
 import {
+  addOnsLabel,
   formatPence,
   useChangePlan,
-  useInvoices,
   usePlanChangePreview,
 } from '@/services/billing';
+import AwaitingPayment from './awaiting-payment';
 import { PlanChangePreviewSkeleton } from './upgrade-plan-skeletons';
 import PriceLine from './price-line';
 
@@ -39,6 +40,8 @@ function ChangeSummary({
 }) {
   const money = (pence: number) => formatPence(pence, { currency, fixed: true });
 
+  const addOns = addOnsLabel(preview.addOns);
+
   if (preview.kind === PLAN_CHANGE_KIND.DOWNGRADE) {
     return (
       <p className="text-body-sm text-text-gray-secondary leading-relaxed">
@@ -49,7 +52,7 @@ function ChangeSummary({
         , then move to {preview.to.name}
         {preview.commitmentEndAt &&
           ` for a minimum term until ${formatDate(preview.commitmentEndAt)}`}
-        . Nothing to pay today.
+        .{addOns && ` You keep ${addOns}.`} Nothing to pay today.
       </p>
     );
   }
@@ -59,11 +62,11 @@ function ChangeSummary({
       <p className="text-body-sm text-text-gray-secondary leading-relaxed">
         {preview.to.name} starts today with a new 12-month term, renewing on{' '}
         {formatDate(preview.renewsAt)}. The unused part of your{' '}
-        {preview.from.name} plan is credited.
+        {preview.from.name} plan{addOns && ' and add-ons'} is credited.
       </p>
       <div className="divide-y divide-border-gray-secondary border-y border-border-gray-secondary">
         <PriceLine
-          label={`${preview.to.name} plan, 12 months`}
+          label={`${preview.to.name} plan${addOns && ` + ${addOns}`}, 12 months`}
           value={money(preview.netAmount + preview.creditAmount)}
         />
         {preview.creditAmount > 0 && (
@@ -75,42 +78,6 @@ function ChangeSummary({
         <PriceLine label="VAT" value={money(preview.taxAmount)} />
         <PriceLine label="Due today" value={money(preview.amountDue)} strong />
       </div>
-    </div>
-  );
-}
-
-function AwaitingPayment({ fromName }: { fromName: string }) {
-  const { invoices, isLoading } = useInvoices();
-  const openInvoice = invoices.find(
-    (invoice) => invoice.status === 'open' && invoice.hostedInvoiceUrl,
-  );
-
-  return (
-    <div className="space-y-spacing-2xl">
-      <p className="text-body-sm text-text-gray-secondary leading-relaxed">
-        We couldn&apos;t take the payment automatically. Pay the invoice to
-        finish the upgrade. Until then you stay on {fromName}.
-      </p>
-      {openInvoice ? (
-        <Button
-          asChild
-          className="w-full h-10 rounded-lg bg-bg-brand-solid-primary text-text-white text-label-sm font-label-sm-strong! hover:bg-bg-brand-solid-primary/90"
-        >
-          <a
-            href={openInvoice.hostedInvoiceUrl!}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Pay invoice
-          </a>
-        </Button>
-      ) : (
-        !isLoading && (
-          <p className="text-body-xs text-text-gray-tertiary">
-            You&apos;ll find the invoice under Invoices on your plan page.
-          </p>
-        )
-      )}
     </div>
   );
 }
@@ -171,7 +138,13 @@ export default function PlanChangeDialog({
       );
     }
 
-    if (awaitingPayment) return <AwaitingPayment fromName={preview.from.name} />;
+    if (awaitingPayment) {
+      return (
+        <AwaitingPayment
+          message={`Pay the invoice to finish the upgrade. Until then you stay on ${preview.from.name}.`}
+        />
+      );
+    }
 
     return (
       <div className="space-y-spacing-2xl">

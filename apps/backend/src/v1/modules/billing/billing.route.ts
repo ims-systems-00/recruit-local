@@ -2,6 +2,9 @@ import express from "express";
 import { handleController } from "../../../common/helper";
 import { parseBody, validate } from "../../../common/middlewares";
 import {
+  addOnPreviewBodySchema,
+  addOnPurchaseBodySchema,
+  addOnRenewalBodySchema,
   cancelSubscriptionBodySchema,
   checkoutBodySchema,
   checkoutQuoteBodySchema,
@@ -13,8 +16,10 @@ import {
   updateFeatureBodySchema,
 } from "./billing.validation";
 import {
+  addOnPreview,
   billingOverview,
   billingPortal,
+  buyAddOn,
   cancelPendingChange,
   cancelSubscription,
   changePlan,
@@ -25,6 +30,7 @@ import {
   invoices,
   keepSubscription,
   planChangePreview,
+  setAddOnRenewal,
   updateFeature,
   usage,
 } from "./billing.controller";
@@ -47,6 +53,9 @@ router.post(
 );
 router.post("/subscription/change", parseBody(planChangeBodySchema), handleController(changePlan));
 router.delete("/subscription/pending-change", handleController(cancelPendingChange));
+router.post("/subscription/add-ons/preview", validateBody(addOnPreviewBodySchema), handleController(addOnPreview));
+router.post("/subscription/add-ons", parseBody(addOnPurchaseBodySchema), handleController(buyAddOn));
+router.put("/subscription/add-ons/renewal", parseBody(addOnRenewalBodySchema), handleController(setAddOnRenewal));
 router.get("/usage", handleController(usage));
 router.get("/invoices", handleController(invoices));
 router.get("/invoices/:invoiceId", validateParams(invoiceParamsSchema), handleController(invoice));

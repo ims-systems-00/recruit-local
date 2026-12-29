@@ -10,11 +10,19 @@ import {
 import { getStripe } from "../../../.config/stripe";
 import { BadRequestException, ConflictException } from "../../../common/helper/errors/api-error";
 import { BillingPlanChange } from "../../../models/billing-plan-change.model";
-import { IBillingSubscriptionInput } from "../../../models/billing-subscription.model";
 import { getCheckoutConfig, TIER_DISPLAY_NAMES, TIER_RANK } from "./billing.config";
-import { invoiceTaxAmount } from "./billing.dto";
+import { invoiceTaxAmount, toAddOnDtos } from "./billing.dto";
 import { addMonths, idOf, periodMonths, unix } from "./billing.utils";
-import { assertTermsAccepted, getSellablePrice, taxRateIdFor } from "./checkout.service";
+import { assertPreviewFresh, assertTermsAccepted, getSellablePrice } from "./checkout.service";
+import {
+  clearHeldRenewal,
+  holdRenewal,
+  readLines,
+  renewalDate,
+  restoreHeldRenewal,
+  scheduleRenewal,
+  SubscriptionLines,
+} from "./renewal.service";
 import { retrieveSubscription, syncSubscriptionNow } from "./subscription-sync.service";
 import { loadSubscriptionDto, requireCurrentSubscription } from "./subscription.service";
 
@@ -37,21 +45,20 @@ interface Deps {
   now?: Date;
 }
 
-// an older preview has to be redone, so the charge still matches what was shown
-const PREVIEW_VALID_SECONDS = 10 * 60;
-
 type SellablePrice = Awaited<ReturnType<typeof getSellablePrice>>;
 
 const commitmentFrom = (start: Date, price: SellablePrice) =>
   price.minimumTermMonths ? addMonths(start, price.minimumTermMonths) : null;
 
-/** A downgrade waits for renewal, and never lands before the commitment ends. */
-const downgradeDate = ({ currentPeriodEnd, commitmentEndAt }: IBillingSubscriptionInput) =>
-  commitmentEndAt && currentPeriodEnd && commitmentEndAt > currentPeriodEnd ? commitmentEndAt : currentPeriodEnd!;
-
-// a new 12-month year from today; the unused part of the old plan is credited
-const upgradeDetails = (itemId: string, priceId: string) => ({
-  items: [{ id: itemId, price: priceId }],
+// a new 12-month year from today; the unused part of the old one is credited
+const upgradeDetails = ({ planItemId, addOns }: SubscriptionLines, priceId: string) => ({
+  items: [
+    { id: planItemId, price: priceId },
+    // Stripe keeps lines we leave out, so only planned removals are sent
+    ...addOns
+      .filter(({ quantity, nextQuantity }) => nextQuantity !== quantity)
+      .map(({ itemId, nextQuantity }) => ({ id: itemId, quantity: nextQuantity })),
+  ],
   billing_cycle_anchor: { type: "now" as const },
   proration_behavior: "always_invoice" as const,
 });
@@ -79,6 +86,8 @@ export const previewPlanChange = async (
 ): Promise<PlanChangePreviewDto> => {
   const { current, target, kind } = await resolveChange(tenantId, priceCode);
   const { termsVersion, termsUrl } = getCheckoutConfig();
+  const subscription = await retrieveSubscription(stripe, current.stripeSubscriptionId);
+  const lines = await readLines(subscription, current.heldRenewal);
   const base = {
     kind,
     from: { tier: current.tier, name: TIER_DISPLAY_NAMES[current.tier] },
@@ -88,11 +97,12 @@ export const previewPlanChange = async (
       priceCode: target.priceCode,
       priceVersion: target.version,
     },
+    addOns: toAddOnDtos(lines.addOns.map(({ priceCode, nextQuantity }) => ({ priceCode, quantity: nextQuantity }))),
     terms: { version: termsVersion, url: termsUrl },
   };
 
   if (kind === PLAN_CHANGE_KIND.DOWNGRADE) {
-    const effectiveAt = downgradeDate(current);
+    const effectiveAt = renewalDate(current);
     return {
       ...base,
       effectiveAt: effectiveAt.toISOString(),
@@ -106,12 +116,11 @@ export const previewPlanChange = async (
     };
   }
 
-  const subscription = await stripe.subscriptions.retrieve(current.stripeSubscriptionId);
   const prorationDate = unix(now);
   const preview = await stripe.invoices.createPreview({
     customer: current.stripeCustomerId,
     subscription: current.stripeSubscriptionId,
-    subscription_details: upgradeDetails(subscription.items.data[0].id, target.stripePriceId),
+    subscription_details: upgradeDetails(lines, target.stripePriceId),
   });
   const credit = preview.lines.data.filter((line) => line.amount < 0).reduce((sum, line) => sum + line.amount, 0);
 
@@ -128,39 +137,6 @@ export const previewPlanChange = async (
   };
 };
 
-const scheduleDowngrade = async (
-  stripe: Stripe,
-  subscription: Stripe.Subscription,
-  target: SellablePrice,
-  effectiveAt: Date
-) => {
-  const existing = typeof subscription.schedule === "object" ? subscription.schedule : null;
-  const schedule = existing ?? (await stripe.subscriptionSchedules.create({ from_subscription: subscription.id }));
-
-  const taxRateId = await taxRateIdFor(stripe);
-  const tax = taxRateId ? {} : { automatic_tax: { enabled: true } };
-  const taxRates = taxRateId ? { tax_rates: [taxRateId] } : {};
-
-  await stripe.subscriptionSchedules.update(schedule.id, {
-    end_behavior: "release",
-    phases: [
-      {
-        items: [{ price: idOf(subscription.items.data[0].price)!, quantity: 1, ...taxRates }],
-        start_date: schedule.phases[0].start_date,
-        end_date: unix(effectiveAt),
-        ...tax,
-      },
-      {
-        items: [{ price: target.stripePriceId, quantity: 1, ...taxRates }],
-        duration: { interval: "year", interval_count: 1 },
-        proration_behavior: "none",
-        ...tax,
-      },
-    ],
-  });
-  return schedule.id;
-};
-
 /** Upgrades apply now (once paid); downgrades are scheduled. Terms are accepted again either way. */
 export const changePlan = async (
   { tenantId, userId, input }: ChangePlanParams,
@@ -169,31 +145,42 @@ export const changePlan = async (
   const termsVersion = assertTermsAccepted(input.acceptTerms, input.termsVersion);
   const { current, target, kind } = await resolveChange(tenantId, input.priceCode);
   const subscription = await retrieveSubscription(stripe, current.stripeSubscriptionId);
+  const lines = await readLines(subscription, current.heldRenewal);
 
   let status: PlanChangeResultDto["status"];
   let effectiveAt: Date;
   let stripeScheduleId: string | null = null;
 
   if (kind === PLAN_CHANGE_KIND.UPGRADE) {
-    const prorationDate = input.prorationDate ?? unix(now);
-    if (unix(now) - prorationDate > PREVIEW_VALID_SECONDS || prorationDate > unix(now) + 60) {
-      throw new ConflictException("The price preview has expired. Preview the change again.");
-    }
+    assertPreviewFresh(input.prorationDate ?? unix(now), now);
 
-    // an upgrade replaces any scheduled downgrade
+    // an upgrade replaces anything planned for renewal, unless it's never paid
+    await holdRenewal(current.stripeSubscriptionId, lines, renewalDate(current));
     const scheduleId = idOf(subscription.schedule);
     if (scheduleId) await stripe.subscriptionSchedules.release(scheduleId);
 
-    const updated = await stripe.subscriptions.update(current.stripeSubscriptionId, {
-      ...upgradeDetails(subscription.items.data[0].id, target.stripePriceId),
-      payment_behavior: "pending_if_incomplete",
-    });
+    const updated = await stripe.subscriptions
+      .update(current.stripeSubscriptionId, {
+        ...upgradeDetails(lines, target.stripePriceId),
+        payment_behavior: "pending_if_incomplete",
+      })
+      .catch(async (error) => {
+        await restoreHeldRenewal(stripe, current.stripeSubscriptionId);
+        throw error;
+      });
+    if (!updated.pending_update) await clearHeldRenewal(current.stripeSubscriptionId);
     await syncSubscriptionNow(updated);
     status = updated.pending_update ? "awaiting_payment" : "applied";
     effectiveAt = now;
   } else {
-    effectiveAt = downgradeDate(current);
-    stripeScheduleId = await scheduleDowngrade(stripe, subscription, target, effectiveAt);
+    effectiveAt = renewalDate(current);
+    stripeScheduleId = await scheduleRenewal(
+      stripe,
+      subscription,
+      { ...lines, nextPlanPriceId: target.stripePriceId },
+      effectiveAt
+    );
+    await clearHeldRenewal(current.stripeSubscriptionId);
     await syncSubscriptionNow(await retrieveSubscription(stripe, current.stripeSubscriptionId));
     status = "scheduled";
   }
@@ -218,15 +205,15 @@ export const changePlan = async (
   return { kind, status, subscription: await loadSubscriptionDto(current._id) };
 };
 
-/** Drops a scheduled downgrade; the plan renews as it is. */
+/** Drops a scheduled downgrade; the plan renews as it is. Planned add-on removals stay. */
 export const cancelPendingChange = async (
   tenantId: string,
   { stripe = getStripe() }: Deps = {}
 ): Promise<SubscriptionDto> => {
   const current = await requireCurrentSubscription(tenantId);
   const subscription = await retrieveSubscription(stripe, current.stripeSubscriptionId);
-  const scheduleId = idOf(subscription.schedule);
-  if (scheduleId) await stripe.subscriptionSchedules.release(scheduleId);
+  const lines = await readLines(subscription);
+  await scheduleRenewal(stripe, subscription, { ...lines, nextPlanPriceId: lines.planPriceId }, renewalDate(current));
 
   await syncSubscriptionNow(await retrieveSubscription(stripe, current.stripeSubscriptionId));
   return loadSubscriptionDto(current._id);

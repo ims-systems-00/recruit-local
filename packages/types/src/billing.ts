@@ -14,6 +14,7 @@ export enum BILLING_PRODUCT_CODE {
   GOLD = 'RL-GO',
   ENTERPRISE = 'RL-ENT',
   AI_ASSESSMENTS = 'RL-AI',
+  EXTRA_LIVE_SLOT = 'RL-SLOT',
 }
 
 /** Also used as the Stripe price lookup_key. */
@@ -24,6 +25,7 @@ export enum BILLING_PRICE_CODE {
   GOLD_ANNUAL = 'RL-GO-A',
   AI_ASSESSMENTS_100 = 'RL-AI-100',
   AI_ASSESSMENTS_500 = 'RL-AI-500',
+  EXTRA_LIVE_SLOT_ANNUAL = 'RL-SLOT-A',
 }
 
 export enum BILLING_INTERVAL {
@@ -243,11 +245,22 @@ export interface CheckoutStatusDto {
   status: CHECKOUT_STATUS;
   priceCode: BILLING_PRICE_CODE;
   /** Null until the webhook has recorded the subscription. */
-  subscription: { status: SUBSCRIPTION_STATUS; tier: PLAN_TIER; currentPeriodEnd: string | null } | null;
+  subscription: {
+    status: SUBSCRIPTION_STATUS;
+    tier: PLAN_TIER;
+    currentPeriodEnd: string | null;
+  } | null;
   /** For a Single checkout: where the pass runs to, once the payment is in. */
   passEndsAt: string | null;
   /** For a pack checkout: the AI assessments added, once the payment is in. */
   assessments: number | null;
+}
+
+/** An add-on billed yearly with the plan. */
+export interface SubscriptionAddOnDto {
+  priceCode: BILLING_PRICE_CODE;
+  name: string;
+  quantity: number;
 }
 
 /** The tenant's plan as the billing page shows it. Dates ISO. */
@@ -269,11 +282,24 @@ export interface SubscriptionDto {
   endsAt: string | null;
   pastDueAt: string | null;
   graceEndsAt: string | null;
-  pendingChange: { tier: PLAN_TIER; name: string; priceCode: BILLING_PRICE_CODE; effectiveAt: string } | null;
+  pendingChange: {
+    tier: PLAN_TIER;
+    name: string;
+    priceCode: BILLING_PRICE_CODE;
+    effectiveAt: string;
+  } | null;
+  addOns: SubscriptionAddOnDto[];
+  /** Add-ons that stop at renewal, and how many of each. */
+  pendingAddOnRemoval: {
+    effectiveAt: string;
+    addOns: SubscriptionAddOnDto[];
+  } | null;
 }
 
 export interface BillingOverviewDto {
   subscription: SubscriptionDto | null;
+  /** The next renewal, with its add-ons and anything planned for it. Null when nothing renews. */
+  nextPayment: PricingAmountDto | null;
   entitlements: Entitlements;
 }
 
@@ -316,7 +342,11 @@ export interface InvoiceDetailDto extends InvoiceDto {
   billedTo: InvoicePartyDto;
   issuer: InvoicePartyDto;
   /** Null until the invoice is paid. last4 is null for methods without one. */
-  paymentMethod: { type: string; brand: string | null; last4: string | null } | null;
+  paymentMethod: {
+    type: string;
+    brand: string | null;
+    last4: string | null;
+  } | null;
   /** Stripe payment id, shown as the transaction reference. */
   paymentReference: string | null;
   lines: InvoiceLineDto[];
@@ -341,11 +371,18 @@ export enum PLAN_CHANGE_KIND {
 export interface PlanChangePreviewDto {
   kind: PLAN_CHANGE_KIND;
   from: { tier: PLAN_TIER; name: string };
-  to: { tier: PLAN_TIER; name: string; priceCode: BILLING_PRICE_CODE; priceVersion: number };
+  to: {
+    tier: PLAN_TIER;
+    name: string;
+    priceCode: BILLING_PRICE_CODE;
+    priceVersion: number;
+  };
   effectiveAt: string;
   renewsAt: string;
   commitmentEndAt: string | null;
-  /** Pence. Credit for the unused part of the current plan (upgrades only). */
+  /** Add-ons that carry over to the new plan. */
+  addOns: SubscriptionAddOnDto[];
+  /** Pence. Credit for the unused part of the current plan and its add-ons (upgrades only). */
   creditAmount: number;
   netAmount: number;
   taxAmount: number;
@@ -362,7 +399,36 @@ export interface PlanChangeResultDto {
   subscription: SubscriptionDto;
 }
 
+/** What adding add-ons costs today. Amounts in pence. */
+export interface AddOnPreviewDto {
+  priceCode: BILLING_PRICE_CODE;
+  name: string;
+  quantity: number;
+  /** How many they have now. Send back with the purchase so a stale one is refused. */
+  currentQuantity: number;
+  /** The limit once these are added. Null = no cap. */
+  newLimit: number | null;
+  /** Full yearly price of one, excluding tax. */
+  unitAmount: number;
+  /** Charged today for the rest of the plan's year, excluding tax. */
+  netAmount: number;
+  taxAmount: number;
+  amountDue: number;
+  renewsAt: string | null;
+  /** Send back with the purchase so the charge matches this preview. */
+  prorationDate: number;
+  terms: { version: string | null; url: string | null };
+}
+
+export interface AddOnPurchaseResultDto {
+  /** awaiting_payment: the add-ons start once their invoice is paid. */
+  status: 'applied' | 'awaiting_payment';
+  subscription: SubscriptionDto;
+}
+
 export interface FeatureComparisonDto {
   tiers: Array<{ tier: PLAN_TIER; name: string }>;
-  features: Array<PricingFeatureDto & { plans: Partial<Record<PLAN_TIER, PlanFeatureCell>> }>;
+  features: Array<
+    PricingFeatureDto & { plans: Partial<Record<PLAN_TIER, PlanFeatureCell>> }
+  >;
 }

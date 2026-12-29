@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { BUY_ASSESSMENTS_HREF, useUsage } from '@/services/billing';
+import {
+  BUY_ASSESSMENTS_HREF,
+  BUY_SLOTS_HREF,
+  useBillingOverview,
+  useCanManageBilling,
+  useUsage,
+} from '@/services/billing';
 import UpgradePlanBreadcrumb from '../components/upgrade-plan-breadcrumb';
 import QuantityStepper from '../components/quantity-stepper';
 import UsageAllowanceCard from '../components/usage-allowance-card';
@@ -25,7 +32,12 @@ import {
   OTHER_PLAN_LIMITS_ONE_OFF,
 } from '../data';
 import { AddonItem, AllowanceStatus, UsageAllowanceItem } from '../types';
-import { extraAssessmentsCard } from '../usage-cards';
+import {
+  buyAction,
+  extraAssessmentsCard,
+  extraSlotsCard,
+  slotCount,
+} from '../usage-cards';
 import { useAssessmentsAccess } from '../hooks/use-assessments-access';
 
 type StatusFilter = 'all' | AllowanceStatus;
@@ -45,6 +57,22 @@ export default function SeeOtherPlanLimitsPage() {
   const { usage } = useUsage();
   const assessmentsAccess = useAssessmentsAccess();
   const assessments = usage?.aiAssessmentsPerMonth;
+  const { subscription, isLoading: isPlanLoading } = useBillingOverview();
+  const canManage = useCanManageBilling();
+  const buyOrChoose = subscription ? 'buy' : 'choose_plan';
+  const slotsAccess = canManage ? buyOrChoose : 'ask_admin';
+  const slotsCard =
+    usage?.liveJobs && !isPlanLoading
+      ? extraSlotsCard(
+          usage.liveJobs,
+          slotCount(subscription?.addOns),
+          slotsAccess,
+          BUY_SLOTS_HREF,
+        )
+      : null;
+  const monthlyLimits = slotsCard
+    ? [slotsCard, ...OTHER_PLAN_LIMITS_MONTHLY]
+    : OTHER_PLAN_LIMITS_MONTHLY;
   const oneOffLimits =
     assessments?.extraRemaining === undefined || assessmentsAccess === null
       ? OTHER_PLAN_LIMITS_ONE_OFF
@@ -67,6 +95,27 @@ export default function SeeOtherPlanLimitsPage() {
       const next = Math.max(0, Math.min(99, (prev[addonId] ?? 0) + delta));
       return { ...prev, [addonId]: next };
     });
+  };
+
+  const renderSlotAction = () => {
+    if (isPlanLoading) return null;
+    const { actionLabel, actionHref } = buyAction(
+      slotsAccess,
+      'Buy',
+      BUY_SLOTS_HREF,
+    );
+    return actionHref ? (
+      <Link
+        href={actionHref}
+        className="text-label-sm font-label-sm-strong! text-text-brand-primary hover:underline"
+      >
+        {actionLabel}
+      </Link>
+    ) : (
+      <span className="text-body-xs text-text-gray-tertiary">
+        {actionLabel}
+      </span>
+    );
   };
 
   const filterItems = (items: UsageAllowanceItem[]) => {
@@ -146,16 +195,25 @@ export default function SeeOtherPlanLimitsPage() {
                     <span className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
                       {addon.priceLabel}
                     </span>
+                    {addon.priceNote && (
+                      <p className="text-body-xs text-text-gray-tertiary">
+                        {addon.priceNote}
+                      </p>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell className="py-spacing-2xl px-spacing-2xl">
                   <div className="pl-spacing-xl">
-                    <QuantityStepper
-                      value={quantities[addon.id] ?? 0}
-                      onDecrement={() => handleQuantityChange(addon.id, -1)}
-                      onIncrement={() => handleQuantityChange(addon.id, 1)}
-                      ariaLabelPrefix={addon.name}
-                    />
+                    {addon.id === 'extra-live-slot' ? (
+                      renderSlotAction()
+                    ) : (
+                      <QuantityStepper
+                        value={quantities[addon.id] ?? 0}
+                        onDecrement={() => handleQuantityChange(addon.id, -1)}
+                        onIncrement={() => handleQuantityChange(addon.id, 1)}
+                        ariaLabelPrefix={addon.name}
+                      />
+                    )}
                   </div>
                 </TableCell>
               </TableRow>
@@ -242,7 +300,7 @@ export default function SeeOtherPlanLimitsPage() {
 
           <TabsContent value="monthly" className="space-y-spacing-4xl mt-0">
             {renderAllowancesGrid(
-              OTHER_PLAN_LIMITS_MONTHLY,
+              monthlyLimits,
               'You have no monthly add-ons yet',
             )}
             {renderExtrasTable('Extras you can add', MONTHLY_ADDONS)}

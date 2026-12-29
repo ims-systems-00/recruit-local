@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import React, { useState } from 'react';
 import type { BILLING_PRICE_CODE } from '@rl/types';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -14,7 +13,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  BUY_ASSESSMENTS_PARAM,
   formatPence,
   MAX_PACKS_PER_CHECKOUT,
   useCheckoutQuote,
@@ -24,21 +22,6 @@ import {
 import QuantityStepper from './quantity-stepper';
 import { PlanChangePreviewSkeleton } from './upgrade-plan-skeletons';
 import PriceLine from './price-line';
-
-/** Opens the dialog for links from elsewhere, then drops the param so a refresh doesn't reopen it. */
-export function BuyAssessmentsLinkOpener({ onOpen }: { onOpen?: () => void }) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const requested = searchParams.get('buy') === BUY_ASSESSMENTS_PARAM;
-
-  useEffect(() => {
-    if (!requested || !onOpen) return;
-    onOpen();
-    router.replace('/recruiter/upgrade-plan');
-  }, [requested, onOpen, router]);
-
-  return null;
-}
 
 /** Picks an AI assessment pack and quantity, then sends the admin to Stripe. */
 export default function BuyAssessmentsDialog({

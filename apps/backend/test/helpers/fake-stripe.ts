@@ -194,7 +194,14 @@ export class FakeStripe {
   updateParams: Obj[] = [];
   scheduleUpdateParams: Obj[] = [];
   previewParams: Obj | null = null;
-  previewInvoice: Obj = { subtotal: 0, total_excluding_tax: 0, total_taxes: [], total: 0, amount_due: 0, lines: { data: [] } };
+  previewInvoice: Obj = {
+    subtotal: 0,
+    total_excluding_tax: 0,
+    total_taxes: [],
+    total: 0,
+    amount_due: 0,
+    lines: { data: [] },
+  };
 
   private unixNow() {
     return Math.floor(this.now.getTime() / 1000);
@@ -249,9 +256,18 @@ export class FakeStripe {
       } else if (items) {
         subscription.pending_update = null;
         for (const change of items) {
-          const item = subscription.items.data.find((i: Obj) => i.id === change.id);
-          item.price = { id: change.price };
-          if (billing_cycle_anchor?.type === "now") {
+          let item = subscription.items.data.find((i: Obj) => i.id === change.id);
+          if (!item) {
+            const { current_period_start, current_period_end } = subscription.items.data[0];
+            item = { id: this.nextId("si"), current_period_start, current_period_end };
+            subscription.items.data.push(item);
+          }
+          if (change.price) item.price = { id: change.price };
+          if (change.quantity !== undefined) item.quantity = change.quantity;
+        }
+        // the anchor moves every line, not just the changed ones
+        if (billing_cycle_anchor?.type === "now") {
+          for (const item of subscription.items.data) {
             item.current_period_start = this.unixNow();
             item.current_period_end = this.yearAfter(this.unixNow());
           }
@@ -278,7 +294,7 @@ export class FakeStripe {
           {
             start_date: item.current_period_start,
             end_date: item.current_period_end,
-            items: [{ price: item.price.id }],
+            items: subscription.items.data.map((line: Obj) => ({ price: line.price.id, quantity: line.quantity ?? 1 })),
           },
         ],
       };

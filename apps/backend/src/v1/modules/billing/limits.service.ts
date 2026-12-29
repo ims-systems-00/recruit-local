@@ -11,7 +11,7 @@ import {
 import { BillingLimitGuard } from "../../../models/billing-limit-guard.model";
 import { BillingUsage } from "../../../models/billing-usage.model";
 import { Job } from "../../../models/job.model";
-import { TIER_DISPLAY_NAMES } from "./billing.config";
+import { PLAN_LIMITS, TIER_DISPLAY_NAMES } from "./billing.config";
 import { PlanLimitException } from "./billing.errors";
 import { runInTransaction } from "./billing.utils";
 import { getEntitlements } from "./entitlement.service";
@@ -22,8 +22,8 @@ type TenantId = string | Types.ObjectId;
 interface LimitDefinition {
   /** Plural, as it reads in messages: "live vacancies". */
   label: string;
-  /** What makes room without upgrading: "close a live vacancy". */
-  freeUp: string;
+  /** What to do on a paid plan that's full. */
+  makeRoom: string;
   count: (tenantId: TenantId, entitlements: Entitlements, session?: ClientSession) => Promise<number>;
   /** The cap that applies right now. Null = no cap. */
   limit: (entitlements: Entitlements) => number | null;
@@ -37,7 +37,7 @@ interface LimitDefinition {
 const LIMITS: Partial<Record<PlanLimitKey, LimitDefinition>> = {
   liveJobs: {
     label: "live vacancies",
-    freeUp: "close a live vacancy",
+    makeRoom: "Upgrade your plan, buy an extra slot or close a live vacancy first.",
     count: (tenantId, _entitlements, session) =>
       Job.countDocuments({ tenantId, status: JOBS_STATUS_ENUMS.OPEN, "deleteMarker.status": false }).session(
         session ?? null
@@ -52,7 +52,7 @@ const LIMITS: Partial<Record<PlanLimitKey, LimitDefinition>> = {
   },
   aiAssessmentsPerMonth: {
     label: "AI assessments this month",
-    freeUp: "buy extra assessments",
+    makeRoom: "Upgrade your plan or buy extra assessments first.",
     // no paid plan means no period and nothing to count
     count: async (tenantId, { usagePeriodStart }, session) => {
       if (!usagePeriodStart) return 0;
@@ -83,7 +83,8 @@ const definitionOf = (key: PlanLimitKey) => {
 };
 
 const limitMessage = (
-  { label, freeUp, noPlanMessage }: LimitDefinition,
+  key: PlanLimitKey,
+  { label, makeRoom, noPlanMessage }: LimitDefinition,
   entitlements: Entitlements,
   limit: number,
   used: number
@@ -93,7 +94,8 @@ const limitMessage = (
     return `Your ${TIER_DISPLAY_NAMES[subscribedTier]} plan is paused because a payment failed. Update your payment method to add more ${label}.`;
   }
   if (tier === PLAN_TIER.PAYG) return noPlanMessage(entitlements, limit);
-  return `Your ${TIER_DISPLAY_NAMES[tier]} plan allows ${limit} ${label} and you have ${used}. Upgrade your plan or ${freeUp} first.`;
+  const allows = limit > (PLAN_LIMITS[tier][key] ?? 0) ? "plan and add-ons allow" : "plan allows";
+  return `Your ${TIER_DISPLAY_NAMES[tier]} ${allows} ${limit} ${label} and you have ${used}. ${makeRoom}`;
 };
 
 /** Writes the tenant's guard first so checks on the same limit run one at a time. work can be retried, so db writes only. */
@@ -135,7 +137,7 @@ export const enforceLimit = async <T>(
       if (used + adding > limit) {
         const covered = overLimit ? await overLimit(session) : null;
         if (covered !== null) return covered;
-        throw new PlanLimitException(limitMessage(definition, entitlements, limit, used), {
+        throw new PlanLimitException(limitMessage(key, definition, entitlements, limit, used), {
           key,
           tier: entitlements.tier,
           used,

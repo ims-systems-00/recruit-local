@@ -7,6 +7,7 @@ import { BillingCheckout } from "../../../models/billing-checkout.model";
 import { StripeEvent } from "../../../models/stripe-event.model";
 import { prepareSubscriptionSync, retrieveSubscription } from "./subscription-sync.service";
 import { prepareInvoiceSync, prepareRefundSync } from "./payment.service";
+import { restoreHeldRenewal } from "./renewal.service";
 import { grantSinglePass } from "./single-pass.service";
 import { grantAssessmentPack } from "./assessment-pack.service";
 import { fromUnix, idOf, runInTransaction } from "./billing.utils";
@@ -57,6 +58,13 @@ const onSubscription: Handler = async (event, ctx) => {
   return syncSubscriptionById(ctx, subscription.id);
 };
 
+// the unpaid upgrade had dropped whatever was planned for renewal
+const onPendingUpdateExpired: Handler = async (event, ctx) => {
+  const subscription = event.data.object as Stripe.Subscription;
+  await restoreHeldRenewal(ctx.stripe, subscription.id);
+  return syncSubscriptionById(ctx, subscription.id);
+};
+
 // an abandoned checkout would otherwise show as open until the tenant starts another one
 const onCheckoutExpired: Handler = async (event) => {
   const checkoutSession = event.data.object as Stripe.Checkout.Session;
@@ -77,6 +85,7 @@ const HANDLERS: Partial<Record<Stripe.Event.Type, Handler>> = {
   "customer.subscription.created": onSubscription,
   "customer.subscription.updated": onSubscription,
   "customer.subscription.deleted": onSubscription,
+  "customer.subscription.pending_update_expired": onPendingUpdateExpired,
   "invoice.paid": (event, ctx) =>
     prepareInvoiceSync(ctx.stripe, (event.data.object as Stripe.Invoice).id!, ctx.now, "paid"),
   "invoice.payment_failed": (event, ctx) =>

@@ -1,11 +1,11 @@
 import Stripe from "stripe";
 import { ClientSession } from "mongoose";
-import { SUBSCRIPTION_STATUS } from "@rl/types";
+import { BILLING_PRICE_CODE, SUBSCRIPTION_STATUS } from "@rl/types";
 import { logger } from "../../../common/helper/logger";
 import { BillingAccount } from "../../../models/billing-account.model";
 import { BillingSubscription } from "../../../models/billing-subscription.model";
 import { CataloguePrice } from "../../../models/catalogue-price.model";
-import { LIVE_SUBSCRIPTION_STATUSES } from "./billing.config";
+import { LIVE_SUBSCRIPTION_STATUSES, PLAN_ADDONS } from "./billing.config";
 import { addMonths, fromUnix, idOf, runInTransaction } from "./billing.utils";
 
 const STATUS_MAP: Record<string, SUBSCRIPTION_STATUS> = {
@@ -34,30 +34,89 @@ export const resolveTenantId = async (metadata: Stripe.Metadata | null | undefin
 export const retrieveSubscription = (stripe: Stripe, id: string) =>
   stripe.subscriptions.retrieve(id, { expand: ["schedule"] });
 
-/** A scheduled downgrade: the last schedule phase that moves to a different price. */
-const pendingChangeFrom = async (schedule: Stripe.SubscriptionSchedule, currentPriceId?: string) => {
-  const next = [...schedule.phases].reverse().find((phase) => idOf(phase.items[0]?.price) !== currentPriceId);
-  if (!next) return null;
+const isPlanAddOn = (priceCode: BILLING_PRICE_CODE) => PLAN_ADDONS.some((addOn) => addOn.priceCode === priceCode);
 
-  const price = await CataloguePrice.findOne({ stripePriceId: idOf(next.items[0].price) }).lean();
-  if (!price?.tier) return null;
+/** Splits a subscription's lines into its plan and its add-ons. Stripe doesn't promise their order. */
+export const readSubscriptionItems = async (subscription: Stripe.Subscription) => {
+  const items = subscription.items.data;
+  const prices = await CataloguePrice.find({ stripePriceId: { $in: items.map((item) => idOf(item.price)) } }).lean();
+  const lines = items.map((item) => {
+    const price = prices.find(({ stripePriceId }) => stripePriceId === idOf(item.price));
+    if (!price || (!price.tier && !isPlanAddOn(price.priceCode))) {
+      // throwing makes Stripe retry, which gives time to run stripe:sync
+      throw new Error(
+        `Stripe subscription ${subscription.id} uses price ${idOf(item.price)}, which isn't in the catalogue.`
+      );
+    }
+    return { item, price };
+  });
 
+  const plan = lines.find(({ price }) => price.tier);
+  if (!plan) throw new Error(`Stripe subscription ${subscription.id} has no plan on it.`);
   return {
-    tier: price.tier,
-    priceCode: price.priceCode,
-    priceVersion: price.version,
-    effectiveAt: fromUnix(next.start_date)!,
-    stripeScheduleId: schedule.id,
+    plan: { item: plan.item, price: plan.price, tier: plan.price.tier! },
+    addOns: lines.filter(({ price }) => !price.tier),
   };
 };
 
-// null schedule = nothing pending; an unexpanded id tells us nothing, so leave pendingChange alone
-const pendingChangeFields = async (subscription: Stripe.Subscription, currentPriceId?: string) => {
-  if (subscription.schedule === null) return { pendingChange: null };
-  if (subscription.schedule && typeof subscription.schedule === "object") {
-    return { pendingChange: await pendingChangeFrom(subscription.schedule, currentPriceId) };
-  }
-  return {};
+type SubscriptionItems = Awaited<ReturnType<typeof readSubscriptionItems>>;
+
+/** The schedule phase that starts at the next renewal. Null once it has started, though Stripe keeps the schedule. */
+export const upcomingPhase = ({ schedule, items }: Stripe.Subscription) => {
+  if (!schedule || typeof schedule !== "object") return null;
+  const periodStart = items.data[0].current_period_start;
+  return schedule.phases.find((phase) => phase.start_date > periodStart) ?? null;
+};
+
+/** How many of an add-on are left at renewal. Expects the schedule expanded, where removals are planned. */
+export const quantityAtRenewal = (subscription: Stripe.Subscription, item: Stripe.SubscriptionItem) => {
+  const next = upcomingPhase(subscription);
+  if (!next) return item.quantity ?? 1;
+
+  const planned = next.items.find(({ price }) => idOf(price) === idOf(item.price));
+  return planned ? (planned.quantity ?? 1) : 0;
+};
+
+const toAddOnFields = (addOns: SubscriptionItems["addOns"], quantityOf: (item: Stripe.SubscriptionItem) => number) =>
+  addOns
+    .map(({ item, price }) => ({
+      priceCode: price.priceCode,
+      priceVersion: price.version,
+      quantity: quantityOf(item),
+    }))
+    .filter(({ quantity }) => quantity > 0);
+
+/** What the schedule changes at renewal: a lower plan, fewer add-ons, or both. */
+const pendingFields = async (subscription: Stripe.Subscription, { plan, addOns }: SubscriptionItems) => {
+  const { schedule } = subscription;
+  // an unexpanded id tells us nothing, so leave what we have
+  if (schedule === undefined || typeof schedule === "string") return {};
+
+  const phase = upcomingPhase(subscription);
+  if (!schedule || !phase) return { pendingChange: null, pendingAddOns: null };
+
+  const effectiveAt = fromUnix(phase.start_date)!;
+  const nextPlan = await CataloguePrice.findOne({
+    stripePriceId: { $in: phase.items.map((item) => idOf(item.price)) },
+    tier: { $ne: null },
+  }).lean();
+  const addOnsChange = addOns.some(({ item }) => quantityAtRenewal(subscription, item) !== (item.quantity ?? 1));
+
+  return {
+    pendingChange:
+      nextPlan && nextPlan.stripePriceId !== idOf(plan.item.price)
+        ? {
+            tier: nextPlan.tier!,
+            priceCode: nextPlan.priceCode,
+            priceVersion: nextPlan.version,
+            effectiveAt,
+            stripeScheduleId: schedule.id,
+          }
+        : null,
+    pendingAddOns: addOnsChange
+      ? { effectiveAt, addOns: toAddOnFields(addOns, (item) => quantityAtRenewal(subscription, item)) }
+      : null,
+  };
 };
 
 /** Reads what's needed outside the transaction; null for subscriptions that aren't ours. */
@@ -68,15 +127,10 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
     return null;
   }
 
-  const item = subscription.items.data[0];
-  const stripePriceId = idOf(item?.price);
-  const price = await CataloguePrice.findOne({ stripePriceId }).lean();
-  if (!item || !price?.tier) {
-    // throwing makes Stripe retry, which gives time to run stripe:sync
-    throw new Error(
-      `Stripe subscription ${subscription.id} uses price ${stripePriceId}, which isn't in the catalogue.`
-    );
-  }
+  const lines = await readSubscriptionItems(subscription);
+  const { plan, addOns } = lines;
+  const { item, price } = plan;
+  const stripePriceId = idOf(item.price);
 
   const status = mapSubscriptionStatus(subscription.status);
   const currentPeriodStart = fromUnix(item.current_period_start);
@@ -87,12 +141,13 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
 
   const fields = {
     tenantId,
-    tier: price.tier,
+    tier: plan.tier,
     productCode: price.productCode,
     priceCode: price.priceCode,
     priceVersion: price.version,
     cataloguePriceId: price._id,
     interval: price.interval,
+    addOns: toAddOnFields(addOns, ({ quantity }) => quantity ?? 1),
     status,
     currentPeriodStart,
     currentPeriodEnd,
@@ -105,7 +160,7 @@ export const prepareSubscriptionSync = async (subscription: Stripe.Subscription,
     stripeCustomerId: idOf(subscription.customer)!,
     stripePriceId,
     stripeSyncedAt: syncedAt,
-    ...(await pendingChangeFields(subscription, stripePriceId)),
+    ...(await pendingFields(subscription, lines)),
     // paid again, so any grace period is over
     ...(status === SUBSCRIPTION_STATUS.ACTIVE
       ? { pastDueAt: null, graceEndsAt: null, graceRemindersSent: [], gracePausedNotifiedAt: null }

@@ -12,6 +12,7 @@ import { useSession } from 'next-auth/react';
 import { BillingAuthZEntity } from '@rl/authz';
 import {
   AbilityAction,
+  AddOnPurchaseResultDto,
   BILLING_PRICE_CODE,
   CHECKOUT_STATUS,
   CheckoutResultDto,
@@ -23,6 +24,7 @@ import {
 import { formatDate } from '@/lib/utils';
 import { useAbility } from '@/authz/ability-context';
 import {
+  buyAddOn,
   cancelPendingChange,
   cancelSubscription,
   changePlan,
@@ -36,11 +38,15 @@ import {
   getPricing,
   getUsage,
   keepSubscription,
+  previewAddOn,
   previewPlanChange,
+  setAddOnRenewal,
   startCheckout,
 } from './billing.server';
-import { isAssessmentPack } from './billing.format';
+import { addOnsLabel, isAssessmentPack } from './billing.format';
 import type {
+  AddOnPurchaseInput,
+  AddOnRenewalInput,
   CancelSubscriptionInput,
   CheckoutInput,
   PlanChangeInput,
@@ -65,6 +71,9 @@ export const billingKeys = {
     [...billingKeys.all, 'checkout', sessionId] as const,
   planChangePreview: (priceCode: string) =>
     [...billingKeys.all, 'planChangePreview', priceCode] as const,
+  addOnPreviews: () => [...billingKeys.all, 'addOnPreview'] as const,
+  addOnPreview: (priceCode: string, quantity: number) =>
+    [...billingKeys.addOnPreviews(), priceCode, quantity] as const,
 };
 
 /** Only the tenant admin can buy, change or cancel. Everyone else just sees the plan. */
@@ -164,6 +173,7 @@ export function useBillingOverview(isEnabled = true) {
 
   return {
     subscription: query.data?.subscription ?? null,
+    nextPayment: query.data?.nextPayment ?? null,
     entitlements: query.data?.entitlements,
     isLoading: query.isLoading,
     isError: query.isError,
@@ -408,6 +418,115 @@ export function useChangePlan() {
   return { changePlan: changePlanAsync, isPending: mutation.isPending };
 }
 
+/** Today's part-year charge for add-ons. It moves with time, so it's never served from cache. */
+export function useAddOnPreview(
+  priceCode: BILLING_PRICE_CODE,
+  quantity: number,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
+  const query = useQuery({
+    queryKey: billingKeys.addOnPreview(priceCode, quantity),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    // stays well inside the backend's 10 minute window
+    refetchInterval: 5 * 60 * 1000,
+    refetchIntervalInBackground: true,
+    // keep the old total while a new quantity loads
+    placeholderData: (previous) => previous,
+    queryFn: async () => {
+      const response = await previewAddOn(priceCode, quantity);
+      if (!response.success) throw new Error(response.message);
+      return response.data;
+    },
+  });
+
+  return {
+    preview: query.data,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+    isError: query.isError,
+    error: query.error,
+  };
+}
+
+export function useBuyAddOn() {
+  const queryClient = useQueryClient();
+  const invalidatePlan = useInvalidatePlan();
+  const mutation = useMutation({
+    mutationFn: (input: AddOnPurchaseInput) => buyAddOn(input),
+  });
+
+  const buyAddOnAsync = async ({
+    input,
+    onSuccessCallback,
+  }: {
+    input: AddOnPurchaseInput;
+    onSuccessCallback?: (data: AddOnPurchaseResultDto) => void;
+  }) => {
+    try {
+      const response = await mutation.mutateAsync(input);
+      if (!response.success) {
+        toast.error(response.message);
+        // the price may be out of date, so show a new one
+        await queryClient.invalidateQueries({
+          queryKey: billingKeys.addOnPreviews(),
+        });
+        return;
+      }
+      await invalidatePlan();
+      if (response.data.status === 'applied') {
+        toast.success('Added to your plan.');
+      }
+      onSuccessCallback?.(response.data);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to buy this add-on');
+    }
+  };
+
+  return { buyAddOn: buyAddOnAsync, isPending: mutation.isPending };
+}
+
+/** Sets how many of an add-on renew with the plan, so it both removes and undoes. */
+export function useSetAddOnRenewal() {
+  const invalidatePlan = useInvalidatePlan();
+  const mutation = useMutation({
+    mutationFn: (input: AddOnRenewalInput) => setAddOnRenewal(input),
+  });
+
+  const setAddOnRenewalAsync = async ({
+    input,
+    onSuccessCallback,
+  }: {
+    input: AddOnRenewalInput;
+    onSuccessCallback?: () => void;
+  }) => {
+    try {
+      const response = await mutation.mutateAsync(input);
+      if (!response.success) {
+        toast.error(response.message);
+        return;
+      }
+      await invalidatePlan();
+      const { pendingAddOnRemoval } = response.data;
+      toast.success(
+        pendingAddOnRemoval
+          ? `${addOnsLabel(pendingAddOnRemoval.addOns)} will end on ${formatDate(pendingAddOnRemoval.effectiveAt)}.`
+          : 'All your add-ons will renew with your plan.',
+      );
+      onSuccessCallback?.();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to change your add-ons');
+    }
+  };
+
+  return {
+    setAddOnRenewal: setAddOnRenewalAsync,
+    isPending: mutation.isPending,
+  };
+}
+
 export function useCancelPendingChange() {
   const invalidatePlan = useInvalidatePlan();
   const mutation = useMutation({
@@ -487,7 +606,12 @@ export function useKeepSubscription() {
         return;
       }
       await invalidatePlan();
-      toast.success('Your plan will renew as normal.');
+      const { addOns } = response.data;
+      toast.success(
+        addOns.length
+          ? `Your plan will renew as normal, with ${addOnsLabel(addOns)}.`
+          : 'Your plan will renew as normal.',
+      );
       onSuccessCallback?.();
     } catch (error: any) {
       toast.error(error.message || 'Failed to keep your plan');

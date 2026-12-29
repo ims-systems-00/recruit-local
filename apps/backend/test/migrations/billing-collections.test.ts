@@ -5,6 +5,8 @@ import migration from "../../src/migrations/20261202120000-billing-collections.j
 import planChangesMigration from "../../src/migrations/20261202130000-billing-plan-changes.js";
 import limitGuardsMigration from "../../src/migrations/20261204120000-billing-limit-guards.js";
 import usageMigration from "../../src/migrations/20261211120000-billing-usage.js";
+import addOnChangesMigration from "../../src/migrations/20261229120000-billing-addon-changes.js";
+import { BillingAddOnChange } from "../../src/models/billing-addon-change.model";
 import { BillingPlanChange } from "../../src/models/billing-plan-change.model";
 import { BillingLimitGuard } from "../../src/models/billing-limit-guard.model";
 import { BillingUsage } from "../../src/models/billing-usage.model";
@@ -27,6 +29,7 @@ const MODELS: Model<any>[] = [
   BillingPlanChange,
   BillingLimitGuard,
   BillingUsage,
+  BillingAddOnChange,
 ];
 
 type IndexSpec = { key: unknown; unique?: boolean; partialFilterExpression?: unknown };
@@ -49,6 +52,7 @@ describe("billing collections migration", () => {
     await planChangesMigration.up(db());
     await limitGuardsMigration.up(db());
     await usageMigration.up(db());
+    await addOnChangesMigration.up(db());
 
     for (const model of MODELS) {
       const fromSchema = model.schema.indexes().map(([key, options]) => ({ key, ...options }) as IndexSpec);
@@ -75,6 +79,12 @@ describe("billing collections migration", () => {
     await planChangesMigration.up(db());
     await db().collection("billingplanchanges").insertOne({ termsVersion: "2026-12-01" });
     await expect(planChangesMigration.down(db())).rejects.toThrow(/Refusing to drop "billingplanchanges"/);
+  });
+
+  it("refuses to roll back add-on changes while they hold accepted terms", async () => {
+    await addOnChangesMigration.up(db());
+    await db().collection("billingaddonchanges").insertOne({ termsVersion: "2026-12-01" });
+    await expect(addOnChangesMigration.down(db())).rejects.toThrow(/Refusing to drop "billingaddonchanges"/);
   });
 
   it("drops the collections when they're empty", async () => {

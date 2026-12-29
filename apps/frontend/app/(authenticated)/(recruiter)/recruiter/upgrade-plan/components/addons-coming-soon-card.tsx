@@ -10,17 +10,19 @@ import {
 import { Button } from '@/components/ui/button';
 import { AddonItem } from '../types';
 
-/** onBuy is left out for people who can't buy, who see a note instead. */
+/** onBuy is left out for people who can't buy, who see cannotBuyNote instead. */
 export default function AddonsComingSoonCard({
   title,
   addons,
   defaultOpen = true,
   onBuy,
+  cannotBuyNote = 'Ask your admin',
 }: {
   title: string;
   addons: AddonItem[];
   defaultOpen?: boolean;
   onBuy?: (addon: AddonItem) => void;
+  cannotBuyNote?: string;
 }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
@@ -72,9 +74,16 @@ export default function AddonsComingSoonCard({
               </div>
 
               <div className="flex flex-col items-end gap-spacing-md shrink-0">
-                <span className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
-                  {addon.priceLabel}
-                </span>
+                <div className="flex flex-col items-end">
+                  <span className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
+                    {addon.priceLabel}
+                  </span>
+                  {addon.priceNote && (
+                    <span className="text-body-xs text-text-gray-tertiary">
+                      {addon.priceNote}
+                    </span>
+                  )}
+                </div>
                 {addon.buyable &&
                   (onBuy ? (
                     <Button
@@ -86,7 +95,7 @@ export default function AddonsComingSoonCard({
                     </Button>
                   ) : (
                     <span className="text-body-xs text-text-gray-tertiary">
-                      Ask your admin
+                      {cannotBuyNote}
                     </span>
                   ))}
               </div>

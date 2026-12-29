@@ -1,6 +1,8 @@
 'use server';
 
 import type {
+  AddOnPreviewDto,
+  AddOnPurchaseResultDto,
   BILLING_PRICE_CODE,
   BillingOverviewDto,
   CancelSubscriptionResultDto,
@@ -20,12 +22,17 @@ import type {
 import { axiosServer } from '@/lib/http/axios.server';
 import { handleServerError } from '@/lib/http/handleServerError';
 import type {
+  AddOnPurchaseInput,
+  AddOnRenewalInput,
   BillingApiResponse,
   CancelSubscriptionInput,
   CheckoutInput,
   PlanChangeInput,
 } from './billing.type';
 import {
+  addOnPreviewSchema,
+  addOnPurchaseSchema,
+  addOnRenewalSchema,
   cancelSubscriptionSchema,
   checkoutQuoteSchema,
   checkoutSchema,
@@ -194,6 +201,66 @@ export async function changePlan(
     return { success: true, data: res.data.change, message: res.data.message };
   } catch (error) {
     return handleServerError(error, 'Failed to change your plan');
+  }
+}
+
+export async function previewAddOn(
+  priceCode: BILLING_PRICE_CODE,
+  quantity: number,
+): Promise<BillingApiResponse<AddOnPreviewDto>> {
+  try {
+    const payload = await addOnPreviewSchema.validate({ priceCode, quantity });
+    const res = await axiosServer.post(
+      `${API_ENDPOINT}/subscription/add-ons/preview`,
+      payload,
+    );
+    return { success: true, data: res.data.preview, message: res.data.message };
+  } catch (error) {
+    return handleServerError(error, 'Failed to price this add-on');
+  }
+}
+
+export async function buyAddOn(
+  input: AddOnPurchaseInput,
+): Promise<BillingApiResponse<AddOnPurchaseResultDto>> {
+  try {
+    const payload = await addOnPurchaseSchema.validate(input, {
+      abortEarly: false,
+      stripUnknown: true,
+    });
+    const res = await axiosServer.post(
+      `${API_ENDPOINT}/subscription/add-ons`,
+      payload,
+    );
+    return {
+      success: true,
+      data: res.data.purchase,
+      message: res.data.message,
+    };
+  } catch (error) {
+    return handleServerError(error, 'Failed to buy this add-on');
+  }
+}
+
+export async function setAddOnRenewal(
+  input: AddOnRenewalInput,
+): Promise<BillingApiResponse<SubscriptionDto>> {
+  try {
+    const payload = await addOnRenewalSchema.validate(input, {
+      abortEarly: false,
+      stripUnknown: true,
+    });
+    const res = await axiosServer.put(
+      `${API_ENDPOINT}/subscription/add-ons/renewal`,
+      payload,
+    );
+    return {
+      success: true,
+      data: res.data.subscription,
+      message: res.data.message,
+    };
+  } catch (error) {
+    return handleServerError(error, 'Failed to change your add-ons');
   }
 }
 

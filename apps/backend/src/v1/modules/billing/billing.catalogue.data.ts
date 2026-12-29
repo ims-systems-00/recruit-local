@@ -66,6 +66,12 @@ export const CATALOGUE_PRODUCTS: CatalogueProduct[] = [
     name: "Extra AI assessments",
     description: "One-off pack of AI candidate assessments, used after the monthly allowance. Never renews.",
   },
+  {
+    code: BILLING_PRODUCT_CODE.EXTRA_LIVE_SLOT,
+    tier: null,
+    name: "Extra Live slot",
+    description: "One more live vacancy at a time on top of the plan. Billed annually with the plan.",
+  },
 ];
 
 const annualPlan = (productCode: BILLING_PRODUCT_CODE, priceCode: BILLING_PRICE_CODE, unitAmount: number) => ({
@@ -109,6 +115,18 @@ export const CATALOGUE: CatalogueEntry[] = [
   annualPlan(BILLING_PRODUCT_CODE.GOLD, BILLING_PRICE_CODE.GOLD_ANNUAL, 598800),
   assessmentPack(BILLING_PRICE_CODE.AI_ASSESSMENTS_100, 2500),
   assessmentPack(BILLING_PRICE_CODE.AI_ASSESSMENTS_500, 9900),
+  {
+    productCode: BILLING_PRODUCT_CODE.EXTRA_LIVE_SLOT,
+    priceCode: BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL,
+    version: 1,
+    unitAmount: 46800,
+    taxCode: DEFAULT_TAX_CODE,
+    interval: BILLING_INTERVAL.YEAR,
+    // ends with the plan's year, so it has no term of its own
+    minimumTermMonths: 0,
+    status: CATALOGUE_PRICE_STATUS.ACTIVE,
+    effectiveFrom: LAUNCH,
+  },
 ];
 
 /** Stripe product ids are set by us, so re-running the sync finds the same product. */

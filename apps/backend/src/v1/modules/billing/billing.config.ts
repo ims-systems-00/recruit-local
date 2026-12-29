@@ -1,4 +1,4 @@
-import { BILLING_PRICE_CODE, PLAN_TIER, PlanLimits, SUBSCRIPTION_STATUS } from "@rl/types";
+import { BILLING_PRICE_CODE, PLAN_TIER, PlanLimitKey, PlanLimits, SUBSCRIPTION_STATUS } from "@rl/types";
 
 /** Statuses that block a second checkout: the tenant has, or is about to have, a plan. */
 export const LIVE_SUBSCRIPTION_STATUSES = [
@@ -84,6 +84,17 @@ export const ASSESSMENT_PACKS: Array<{ priceCode: BILLING_PRICE_CODE; name: stri
 
 /** Most packs of one size in a single checkout, so a typo can't make a huge invoice. */
 export const MAX_PACKS_PER_CHECKOUT = 10;
+
+/** Yearly add-ons billed with the plan, and the limit each unit raises by one. */
+export const PLAN_ADDONS: Array<{ priceCode: BILLING_PRICE_CODE; name: string; limitKey: PlanLimitKey }> = [
+  { priceCode: BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL, name: "Extra Live slot", limitKey: "liveJobs" },
+];
+
+/** Most add-ons in a single purchase, so a typo can't make a huge invoice. */
+export const MAX_ADDONS_PER_PURCHASE = 10;
+
+export const addOnName = (priceCode: BILLING_PRICE_CODE) =>
+  PLAN_ADDONS.find((addOn) => addOn.priceCode === priceCode)?.name ?? priceCode;
 
 /** Days each Single purchase adds to the tenant's pass. */
 export const SINGLE_PASS_DAYS = 30;

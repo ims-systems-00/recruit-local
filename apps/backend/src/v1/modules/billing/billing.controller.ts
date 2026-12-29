@@ -10,6 +10,7 @@ import * as featureService from "./feature.service";
 import * as checkoutService from "./checkout.service";
 import * as subscriptionService from "./subscription.service";
 import * as planChangeService from "./plan-change.service";
+import * as addOnService from "./addon.service";
 import * as limitsService from "./limits.service";
 
 export const publicPricing = async (_params: ControllerParams) =>
@@ -172,6 +173,39 @@ export const cancelPendingChange = async ({ req }: ControllerParams) => {
     message: "Scheduled plan change cancelled.",
     statusCode: StatusCodes.OK,
     data: await planChangeService.cancelPendingChange(tenantId),
+    fieldName: "subscription",
+  });
+};
+
+export const addOnPreview = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Add-on preview.",
+    statusCode: StatusCodes.OK,
+    data: await addOnService.previewAddOn(tenantId, req.body),
+    fieldName: "preview",
+  });
+};
+
+export const buyAddOn = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Add-on bought.",
+    statusCode: StatusCodes.OK,
+    data: await addOnService.buyAddOn({ tenantId, userId: req.session.user._id!, input: req.body }),
+    fieldName: "purchase",
+  });
+};
+
+export const setAddOnRenewal = async ({ req }: ControllerParams) => {
+  const tenantId = requireBillingTenant(req.session);
+
+  return new ApiResponse({
+    message: "Add-on renewal updated.",
+    statusCode: StatusCodes.OK,
+    data: await addOnService.setAddOnRenewal({ tenantId, userId: req.session.user._id!, input: req.body }),
     fieldName: "subscription",
   });
 };

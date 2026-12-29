@@ -8,7 +8,13 @@ import { cn, formatDate } from '@/lib/utils';
 import { useUsage } from '@/services/billing';
 import { BOUGHT_CREDITS, MONTHLY_ALLOWANCES, PLAN_LIMITS } from '../data';
 import { UsageAllowanceItem } from '../types';
-import { extraAssessmentsCard, monthlyAssessmentsCard } from '../usage-cards';
+import {
+  extraAssessmentsCard,
+  extraSlotsCard,
+  liveVacanciesCard,
+  monthlyAssessmentsCard,
+  slotCount,
+} from '../usage-cards';
 import UsageAllowanceCard from './usage-allowance-card';
 import UsageEmptyStateCard from './usage-empty-state-card';
 
@@ -57,13 +63,15 @@ function AllowanceSectionGrid({
   );
 }
 
-/** onBuyAssessments is left out for people who can't buy. */
+/** The onBuy callbacks are left out for people who can't buy. */
 export default function UsageTabView({
   subscription,
   onBuyAssessments,
+  onBuySlots,
 }: {
   subscription: SubscriptionDto;
   onBuyAssessments?: () => void;
+  onBuySlots?: () => void;
 }) {
   const { usage } = useUsage();
   const access = onBuyAssessments ? 'buy' : 'ask_admin';
@@ -78,6 +86,16 @@ export default function UsageTabView({
     assessments?.extraRemaining === undefined
       ? BOUGHT_CREDITS
       : [extraAssessmentsCard(assessments, access), ...BOUGHT_CREDITS];
+
+  const liveJobs = usage?.liveJobs;
+  const slots = slotCount(subscription.addOns);
+  const planLimits = [
+    liveJobs ? liveVacanciesCard(liveJobs, slots) : null,
+    liveJobs
+      ? extraSlotsCard(liveJobs, slots, onBuySlots ? 'buy' : 'ask_admin')
+      : null,
+    ...PLAN_LIMITS,
+  ].filter((item) => item !== null);
 
   const planDisplayName = subscription.name.toLowerCase().includes('plan')
     ? subscription.name
@@ -192,7 +210,8 @@ export default function UsageTabView({
         </div>
 
         <AllowanceSectionGrid
-          items={PLAN_LIMITS}
+          items={planLimits}
+          onActionClick={onBuySlots}
           emptyTitle="You have no monthly add-ons yet"
           emptyDescription="Add smaller extras like social promotion or job board distribution without changing your plan. You can remove them any time."
           emptyActionLabel="Browse Features"

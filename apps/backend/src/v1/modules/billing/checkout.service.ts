@@ -30,7 +30,7 @@ import {
   TIER_DISPLAY_NAMES,
 } from "./billing.config";
 import { calculateTax } from "./billing.tax";
-import { addMonths, periodMonths } from "./billing.utils";
+import { addMonths, periodMonths, unix } from "./billing.utils";
 import { isBillingVerified } from "./billing.access";
 import { ensureStripeCustomer } from "./customer.service";
 import { findTaxRate, usesTaxRate } from "./stripe-setup.service";
@@ -59,7 +59,8 @@ interface Deps {
 
 const isSinglePass = (priceCode: BILLING_PRICE_CODE) => priceCode === BILLING_PRICE_CODE.ADVERT;
 
-const findSellablePrice = async (priceCode: BILLING_PRICE_CODE) => {
+/** Any active, synced price, plan or not. */
+export const findSellablePrice = async (priceCode: BILLING_PRICE_CODE) => {
   const price = await CataloguePrice.findOne({ priceCode, status: CATALOGUE_PRICE_STATUS.ACTIVE }).lean();
   if (!price?.stripePriceId) throw new BadRequestException(`${priceCode} isn't on sale.`);
   return price as typeof price & { stripePriceId: string };
@@ -116,6 +117,16 @@ export const assertTermsAccepted = (acceptTerms: boolean, acceptedVersion: strin
     throw new ConflictException("The terms have changed. Please review the latest version and accept again.");
   }
   return termsVersion;
+};
+
+// an older preview has to be redone, so the charge still matches what was shown
+const PREVIEW_VALID_SECONDS = 10 * 60;
+
+/** Throws once a price preview is too old to charge from. */
+export const assertPreviewFresh = (prorationDate: number, now: Date) => {
+  if (unix(now) - prorationDate > PREVIEW_VALID_SECONDS || prorationDate > unix(now) + 60) {
+    throw new ConflictException("The price preview has expired. Preview the change again.");
+  }
 };
 
 /** Null when Stripe Tax works out VAT itself. */

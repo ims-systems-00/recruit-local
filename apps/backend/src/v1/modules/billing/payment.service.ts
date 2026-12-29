@@ -44,8 +44,11 @@ export const prepareInvoiceSync = async (stripe: Stripe, invoiceId: string, now:
     ? await prepareSubscriptionSync(await retrieveSubscription(stripe, stripeSubscriptionId), now)
     : null;
 
-  const linePriceId = idOf(invoice.lines.data[0]?.pricing?.price_details?.price);
-  const price = linePriceId ? await CataloguePrice.findOne({ stripePriceId: linePriceId }).lean() : null;
+  const linePriceIds = invoice.lines.data.map((line) => idOf(line.pricing?.price_details?.price)).filter(Boolean);
+  const prices = await CataloguePrice.find({ stripePriceId: { $in: linePriceIds } }).lean();
+  // a renewal bills add-ons too, and is recorded under its plan
+  const linePrices = linePriceIds.map((id) => prices.find(({ stripePriceId }) => stripePriceId === id));
+  const price = linePrices.find((linePrice) => linePrice?.tier) ?? linePrices[0] ?? null;
   const stripePayment = invoice.payments?.data.find((p) => p.status === "paid") ?? invoice.payments?.data[0];
   const paymentIntentId = idOf(stripePayment?.payment.payment_intent);
   const chargeId = idOf(stripePayment?.payment.charge);

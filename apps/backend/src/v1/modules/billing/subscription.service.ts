@@ -5,6 +5,7 @@ import {
   InvoiceDetailDto,
   InvoiceDto,
   PortalSessionDto,
+  PricingAmountDto,
   SUBSCRIPTION_STATUS,
   SubscriptionDto,
 } from "@rl/types";
@@ -15,10 +16,12 @@ import {
   ServiceUnavailableException,
 } from "../../../common/helper/errors/api-error";
 import { BillingAccount } from "../../../models/billing-account.model";
-import { BillingSubscription } from "../../../models/billing-subscription.model";
+import { BillingSubscription, IBillingSubscriptionInput } from "../../../models/billing-subscription.model";
+import { CataloguePrice } from "../../../models/catalogue-price.model";
 import { getPortalReturnUrl, LIVE_SUBSCRIPTION_STATUSES } from "./billing.config";
 import { toInvoiceDetailDto, toInvoiceDto, toPaymentMethod, toSubscriptionDto } from "./billing.dto";
 import { getEntitlements } from "./entitlement.service";
+import { toAmount } from "./pricing.service";
 import { findPortalConfiguration } from "./stripe-setup.service";
 import { syncSubscriptionNow } from "./subscription-sync.service";
 import { idOf, unix } from "./billing.utils";
@@ -50,11 +53,35 @@ const requireStripeCustomer = async (tenantId: string) => {
   return account.stripeCustomerId;
 };
 
+const getNextPayment = async (subscription: IBillingSubscriptionInput): Promise<PricingAmountDto | null> => {
+  if (subscription.cancelAtPeriodEnd) return null;
+  const { priceCode, priceVersion } = subscription.pendingChange ?? subscription;
+  const addOns = subscription.pendingAddOns?.addOns ?? subscription.addOns ?? [];
+  const lines = [{ priceCode, priceVersion, quantity: 1 }, ...addOns];
+
+  const prices = await CataloguePrice.find({
+    $or: lines.map((line) => ({ priceCode: line.priceCode, version: line.priceVersion })),
+  }).lean();
+  let netAmount = 0;
+  for (const line of lines) {
+    const price = prices.find((entry) => entry.priceCode === line.priceCode && entry.version === line.priceVersion);
+    // no total is better than a wrong one
+    if (!price) return null;
+    netAmount += price.unitAmount * line.quantity;
+  }
+  return toAmount(netAmount);
+};
+
 export const getOverview = async (tenantId: string, { now = new Date() }: Deps = {}): Promise<BillingOverviewDto> => {
   const subscription = await findCurrentSubscription(tenantId);
+  const [nextPayment, entitlements] = await Promise.all([
+    subscription ? getNextPayment(subscription) : null,
+    getEntitlements(tenantId, now),
+  ]);
   return {
     subscription: subscription ? toSubscriptionDto(subscription) : null,
-    entitlements: await getEntitlements(tenantId, now),
+    nextPayment,
+    entitlements,
   };
 };
 
@@ -137,7 +164,7 @@ export const cancelSubscription = async (
   }
   if (local.cancelAtPeriodEnd) return { subscription: toSubscriptionDto(local), droppedPendingChange: false };
 
-  // a scheduled downgrade has to be dropped before Stripe accepts a cancellation
+  // anything scheduled has to be dropped before Stripe accepts a cancellation
   const current = await stripe.subscriptions.retrieve(local.stripeSubscriptionId);
   const scheduleId = idOf(current.schedule);
   if (scheduleId) await stripe.subscriptionSchedules.release(scheduleId);
@@ -151,7 +178,7 @@ export const cancelSubscription = async (
   });
 
   await syncSubscriptionNow(updated);
-  return { subscription: await loadSubscriptionDto(local._id), droppedPendingChange: Boolean(scheduleId) };
+  return { subscription: await loadSubscriptionDto(local._id), droppedPendingChange: Boolean(local.pendingChange) };
 };
 
 /** Undoes a cancellation before the plan ends. */

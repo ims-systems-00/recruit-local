@@ -1,7 +1,14 @@
 import Stripe from "stripe";
-import { InvoiceDetailDto, InvoiceDto, InvoiceLineDto, SubscriptionDto } from "@rl/types";
+import {
+  BILLING_PRICE_CODE,
+  InvoiceDetailDto,
+  InvoiceDto,
+  InvoiceLineDto,
+  SubscriptionAddOnDto,
+  SubscriptionDto,
+} from "@rl/types";
 import { IBillingSubscriptionInput } from "../../../models/billing-subscription.model";
-import { getInvoiceIssuer, TIER_DISPLAY_NAMES } from "./billing.config";
+import { addOnName, getInvoiceIssuer, TIER_DISPLAY_NAMES } from "./billing.config";
 
 type SubscriptionLike = IBillingSubscriptionInput & { _id: unknown };
 
@@ -10,6 +17,23 @@ const fromUnix = (seconds?: number | null) => (seconds ? new Date(seconds * 1000
 
 export const invoiceTaxAmount = (invoice: Pick<Stripe.Invoice, "total_taxes">) =>
   (invoice.total_taxes ?? []).reduce((sum, tax) => sum + tax.amount, 0);
+
+/** One entry per add-on, even when some were bought at an older price. */
+export const toAddOnDtos = (
+  addOns: Array<{ priceCode: BILLING_PRICE_CODE; quantity: number }> = []
+): SubscriptionAddOnDto[] => {
+  const totals = new Map<BILLING_PRICE_CODE, number>();
+  for (const { priceCode, quantity } of addOns) totals.set(priceCode, (totals.get(priceCode) ?? 0) + quantity);
+  return [...totals]
+    .filter(([, quantity]) => quantity > 0)
+    .map(([priceCode, quantity]) => ({ priceCode, name: addOnName(priceCode), quantity }));
+};
+
+const toAddOnRemovalDto = ({ addOns, pendingAddOns }: SubscriptionLike): SubscriptionDto["pendingAddOnRemoval"] => {
+  if (!pendingAddOns) return null;
+  const kept = pendingAddOns.addOns.map(({ priceCode, quantity }) => ({ priceCode, quantity: -quantity }));
+  return { effectiveAt: pendingAddOns.effectiveAt.toISOString(), addOns: toAddOnDtos([...(addOns ?? []), ...kept]) };
+};
 
 export const toSubscriptionDto = (doc: SubscriptionLike): SubscriptionDto => ({
   id: String(doc._id),
@@ -35,6 +59,8 @@ export const toSubscriptionDto = (doc: SubscriptionLike): SubscriptionDto => ({
         effectiveAt: doc.pendingChange.effectiveAt.toISOString(),
       }
     : null,
+  addOns: toAddOnDtos(doc.addOns),
+  pendingAddOnRemoval: toAddOnRemovalDto(doc),
 });
 
 export const toInvoiceDto = (invoice: Stripe.Invoice): InvoiceDto => ({

@@ -3,11 +3,17 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import type { Entitlements, SubscriptionDto } from '@rl/types';
+import type {
+  Entitlements,
+  PricingAmountDto,
+  SubscriptionDto,
+} from '@rl/types';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import {
+  addOnsAtRenewal,
+  addOnsLabel,
   formatPence,
   useBillingPortal,
   useCancelSubscription,
@@ -22,21 +28,26 @@ import BillingStatusBanner from './billing-status-banner';
 import PendingChangeBanner from './pending-change-banner';
 import InvoicesTable from './invoices-table';
 import DashboardTabsList from './dashboard-tabs-list';
+import OwnedSlotsCard from './owned-slots-card';
 import UsageTabView from './usage-tab-view';
 import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
 
 const laterDate = (a: string | null, b: string | null) =>
   a && b ? (new Date(a) > new Date(b) ? a : b) : (a ?? b);
 
-/** onBuyAssessments is left out for people who can't buy. */
+/** The onBuy callbacks are left out for people who can't buy. */
 export default function SubscriptionDashboardView({
   subscription,
+  nextPayment,
   entitlements,
   onBuyAssessments,
+  onBuySlots,
 }: {
   subscription: SubscriptionDto;
+  nextPayment: PricingAmountDto | null;
   entitlements?: Entitlements;
   onBuyAssessments?: () => void;
+  onBuySlots?: () => void;
 }) {
   const canManage = useCanManageBilling();
   const { pricing } = usePricing();
@@ -54,21 +65,24 @@ export default function SubscriptionDashboardView({
   const currentPlan = pricing?.plans.find(
     (plan) => plan.priceCode === subscription.priceCode,
   );
-  const renewalPlan = subscription.pendingChange
-    ? pricing?.plans.find(
-        (plan) => plan.priceCode === subscription.pendingChange!.priceCode,
-      )
-    : currentPlan;
+  const renewingAddOns = addOnsAtRenewal(subscription);
+  const renewalName = [
+    subscription.pendingChange?.name ?? subscription.name,
+    ...(renewingAddOns.length ? [addOnsLabel(renewingAddOns)] : []),
+  ].join(' + ');
   const renewalDate =
     subscription.pendingChange?.effectiveAt ?? subscription.renewsAt;
   const cancelEndDate =
     subscription.endsAt ??
     laterDate(subscription.commitmentEndAt, subscription.currentPeriodEnd);
-  const lostFeatures = (currentPlan?.keyFeatures ?? [])
-    .filter((feature) => feature.included)
-    .map((feature) =>
-      feature.value ? `${feature.label}: ${feature.value}` : feature.label,
-    );
+  const lostFeatures = [
+    ...(currentPlan?.keyFeatures ?? [])
+      .filter((feature) => feature.included)
+      .map((feature) =>
+        feature.value ? `${feature.label}: ${feature.value}` : feature.label,
+      ),
+    ...subscription.addOns.map((addOn) => addOnsLabel([addOn])),
+  ];
 
   const handleConfirmCancel = (
     reason: string | undefined,
@@ -196,10 +210,10 @@ export default function SubscriptionDashboardView({
                     </p>
                   ) : (
                     <>
-                      {renewalPlan?.price && (
+                      {nextPayment && (
                         <div className="flex items-baseline gap-spacing-xs flex-wrap">
                           <span className="text-heading-sm font-heading-sm-strong! text-text-gray-primary">
-                            {formatPence(renewalPlan.price.grossAmount, {
+                            {formatPence(nextPayment.grossAmount, {
                               currency,
                               fixed: true,
                             })}
@@ -210,7 +224,8 @@ export default function SubscriptionDashboardView({
                         </div>
                       )}
                       <p className="text-body-xs text-text-gray-tertiary">
-                        {renewalPlan?.name ?? subscription.name} renews on{' '}
+                        {renewalName}{' '}
+                        {renewingAddOns.length ? 'renew' : 'renews'} on{' '}
                         {formatDate(renewalDate ?? undefined)}
                       </p>
                     </>
@@ -232,10 +247,12 @@ export default function SubscriptionDashboardView({
               </div>
             </div>
 
+            <OwnedSlotsCard subscription={subscription} />
             <AddonsComingSoonCard
               title="Monthly add-ons"
               addons={MONTHLY_ADDONS}
               defaultOpen={false}
+              onBuy={onBuySlots}
             />
             <AddonsComingSoonCard
               title="One-off add-ons"
@@ -255,6 +272,7 @@ export default function SubscriptionDashboardView({
             <UsageTabView
               subscription={subscription}
               onBuyAssessments={onBuyAssessments}
+              onBuySlots={onBuySlots}
             />
           </TabsContent>
         </Tabs>

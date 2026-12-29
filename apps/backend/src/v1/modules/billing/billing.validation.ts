@@ -1,6 +1,6 @@
 import Joi from "joi";
 import { BILLING_PRICE_CODE, FEATURE_STATUS } from "@rl/types";
-import { ASSESSMENT_PACKS, MAX_PACKS_PER_CHECKOUT } from "./billing.config";
+import { ASSESSMENT_PACKS, MAX_ADDONS_PER_PURCHASE, MAX_PACKS_PER_CHECKOUT, PLAN_ADDONS } from "./billing.config";
 
 const priceCode = Joi.string()
   .valid(...Object.values(BILLING_PRICE_CODE))
@@ -43,6 +43,35 @@ export const planChangeBodySchema = Joi.object({
     .label("Accept terms"),
   termsVersion: Joi.string().max(100).required().label("Terms version"),
   prorationDate: Joi.number().integer().positive().allow(null).label("Proration date"),
+});
+
+const addOnPriceCode = Joi.string()
+  .valid(...PLAN_ADDONS.map((addOn) => addOn.priceCode))
+  .required()
+  .label("Price code");
+
+const addOnPreviewFields = {
+  priceCode: addOnPriceCode,
+  quantity: Joi.number().integer().min(1).max(MAX_ADDONS_PER_PURCHASE).required().label("Quantity"),
+};
+
+export const addOnPreviewBodySchema = Joi.object(addOnPreviewFields);
+
+export const addOnPurchaseBodySchema = Joi.object({
+  ...addOnPreviewFields,
+  currentQuantity: Joi.number().integer().min(0).required().label("Current quantity"),
+  prorationDate: Joi.number().integer().positive().required().label("Proration date"),
+  acceptTerms: Joi.boolean()
+    .valid(true)
+    .required()
+    .messages({ "any.only": "You must accept the terms to continue." })
+    .label("Accept terms"),
+  termsVersion: Joi.string().max(100).required().label("Terms version"),
+});
+
+export const addOnRenewalBodySchema = Joi.object({
+  priceCode: addOnPriceCode,
+  quantity: Joi.number().integer().min(0).required().label("Quantity"),
 });
 
 export const checkoutSessionParamsSchema = Joi.object({

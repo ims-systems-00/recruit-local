@@ -177,11 +177,30 @@ describe("enforceLimit", () => {
 
     await expect(publish(tenantId, insertedIds[0])).rejects.toMatchObject({
       httpStatusCode: 403,
-      message: "Your Bronze plan allows 3 live vacancies and you have 3. Upgrade your plan or close a live vacancy first.",
+      message:
+        "Your Bronze plan allows 3 live vacancies and you have 3. Upgrade your plan, buy an extra slot or close a live vacancy first.",
       errorCode: BILLING_ERROR_CODE.PLAN_LIMIT_REACHED,
       errorData: { key: "liveJobs", tier: PLAN_TIER.BRONZE, used: 3, limit: 3 },
     });
     expect(await openJobs(tenantId)).toBe(3);
+  });
+
+  it("counts extra slots before refusing, and says so", async () => {
+    const tenantId = new Types.ObjectId();
+    await subscribe(tenantId, PLAN_TIER.BRONZE, {
+      addOns: [{ priceCode: BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL, priceVersion: 1, quantity: 1 }],
+    });
+    await addJobs(tenantId, JOBS_STATUS_ENUMS.OPEN, 3);
+    const { insertedIds } = await addJobs(tenantId, JOBS_STATUS_ENUMS.DRAFT, 2);
+
+    await publish(tenantId, insertedIds[0]);
+
+    await expect(publish(tenantId, insertedIds[1])).rejects.toMatchObject({
+      message:
+        "Your Bronze plan and add-ons allow 4 live vacancies and you have 4. Upgrade your plan, buy an extra slot or close a live vacancy first.",
+      errorData: { key: "liveJobs", tier: PLAN_TIER.BRONZE, used: 4, limit: 4 },
+    });
+    expect(await openJobs(tenantId)).toBe(4);
   });
 
   it("doesn't count drafts, closed, archived or deleted jobs", async () => {
@@ -196,7 +215,9 @@ describe("enforceLimit", () => {
 
     await publish(tenantId, insertedIds[0]);
 
-    expect(await Job.countDocuments({ tenantId, status: JOBS_STATUS_ENUMS.OPEN, "deleteMarker.status": false })).toBe(3);
+    expect(await Job.countDocuments({ tenantId, status: JOBS_STATUS_ENUMS.OPEN, "deleteMarker.status": false })).toBe(
+      3
+    );
   });
 
   it("asks a tenant with no plan to buy one", async () => {

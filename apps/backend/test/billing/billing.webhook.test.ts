@@ -253,6 +253,86 @@ describe("Stripe webhook", () => {
     });
   });
 
+  describe("extra live slots", () => {
+    const line = async (id: string, priceCode: BILLING_PRICE_CODE, quantity = 1) => ({
+      id,
+      price: { id: await priceIdFor(priceCode) },
+      quantity,
+      current_period_start: unix(PERIOD_START),
+      current_period_end: unix(PERIOD_END),
+    });
+    const lines = (...data: unknown[]) => ({ items: { object: "list", data } });
+
+    it("saves the slots and still finds the plan when the slot comes first", async () => {
+      const subscription = await putSubscription(
+        lines(
+          await line("si_slot", BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL, 2),
+          await line("si_plan", BILLING_PRICE_CODE.SILVER_ANNUAL)
+        )
+      );
+
+      await send(event("customer.subscription.updated", subscription));
+
+      expect(await subscriptionDoc()).toMatchObject({
+        tier: PLAN_TIER.SILVER,
+        priceCode: BILLING_PRICE_CODE.SILVER_ANNUAL,
+        stripePriceId: await priceIdFor(BILLING_PRICE_CODE.SILVER_ANNUAL),
+        addOns: [{ priceCode: BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL, priceVersion: 1, quantity: 2 }],
+      });
+      expect((await getEntitlements(tenantId)).limits.liveJobs).toBe(12);
+    });
+
+    it("clears the slots once Stripe no longer has them", async () => {
+      const plan = await line("si_plan", BILLING_PRICE_CODE.SILVER_ANNUAL);
+      const slots = await line("si_slot", BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL, 2);
+      await send(event("customer.subscription.updated", await putSubscription(lines(plan, slots))));
+      await send(event("customer.subscription.updated", await putSubscription(lines(plan))));
+
+      expect((await subscriptionDoc())?.addOns).toEqual([]);
+    });
+
+    it("reads a scheduled downgrade when the slot comes first", async () => {
+      const slotPrice = await priceIdFor(BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL);
+      const phase = (start: Date, planPrice: string) => ({
+        start_date: unix(start),
+        items: [{ price: slotPrice }, { price: planPrice }],
+      });
+      fake.scheduleStore.set("sub_sched_1", {
+        id: "sub_sched_1",
+        phases: [
+          phase(PERIOD_START, await priceIdFor(BILLING_PRICE_CODE.SILVER_ANNUAL)),
+          phase(PERIOD_END, await priceIdFor(BILLING_PRICE_CODE.BRONZE_ANNUAL)),
+        ],
+      });
+
+      const subscription = await putSubscription({ schedule: "sub_sched_1" });
+      await send(event("customer.subscription.updated", subscription));
+
+      expect((await subscriptionDoc())?.pendingChange).toMatchObject({
+        tier: PLAN_TIER.BRONZE,
+        effectiveAt: PERIOD_END,
+        stripeScheduleId: "sub_sched_1",
+      });
+    });
+
+    it("doesn't report a downgrade when only the slots change", async () => {
+      const silver = await priceIdFor(BILLING_PRICE_CODE.SILVER_ANNUAL);
+      const slotPrice = await priceIdFor(BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL);
+      fake.scheduleStore.set("sub_sched_1", {
+        id: "sub_sched_1",
+        phases: [
+          { start_date: unix(PERIOD_START), items: [{ price: slotPrice }, { price: silver }] },
+          { start_date: unix(PERIOD_END), items: [{ price: silver }] },
+        ],
+      });
+
+      const subscription = await putSubscription({ schedule: "sub_sched_1" });
+      await send(event("customer.subscription.updated", subscription));
+
+      expect((await subscriptionDoc())?.pendingChange).toBeNull();
+    });
+  });
+
   describe("idempotency", () => {
     it("ignores the same event sent twice", async () => {
       await putSubscription();
@@ -462,6 +542,22 @@ describe("Stripe webhook", () => {
       await putInvoice({}, BILLING_PRICE_CODE.GOLD_ANNUAL);
       await send(event("invoice.paid", { id: "in_1" }));
       expect(await paymentDoc()).toMatchObject({ netAmount: 598800, taxAmount: 119760, grossAmount: 718560 });
+    });
+
+    it("records a renewal with extra slots under its plan", async () => {
+      await putSubscription();
+      const line = async (priceCode: BILLING_PRICE_CODE) => ({
+        pricing: { type: "price_details", price_details: { price: await priceIdFor(priceCode) } },
+      });
+      await putInvoice({
+        lines: {
+          data: [await line(BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL), await line(BILLING_PRICE_CODE.SILVER_ANNUAL)],
+        },
+      });
+
+      await send(event("invoice.paid", { id: "in_1" }));
+
+      expect(await paymentDoc()).toMatchObject({ priceCode: BILLING_PRICE_CODE.SILVER_ANNUAL });
     });
 
     it("records one payment however many times the invoice is reported", async () => {

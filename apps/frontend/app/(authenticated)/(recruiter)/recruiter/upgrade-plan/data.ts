@@ -5,7 +5,9 @@ export const MONTHLY_ADDONS: AddonItem[] = [
     id: 'extra-live-slot',
     name: 'Extra Live slot',
     description: 'Advertise more vacancies simultaneously.',
-    priceLabel: '£39',
+    priceLabel: '£39/month',
+    priceNote: 'Billed yearly (£468)',
+    buyable: true,
   },
   {
     id: 'extra-employer-user',
@@ -29,6 +31,13 @@ export const MONTHLY_ADDONS: AddonItem[] = [
 
 export const ONE_OFF_ADDONS: AddonItem[] = [
   {
+    id: 'extra-ai-assessments',
+    name: 'Extra 100 / 500 AI Assessments',
+    description: 'Assess more candidates once your monthly allowance runs out.',
+    priceLabel: '£25/£99',
+    buyable: true,
+  },
+  {
     id: 'featured-advert-30',
     name: 'Featured advert (30 days)',
     description: 'Increase your job advert visibility for 30 days.',
@@ -45,13 +54,6 @@ export const ONE_OFF_ADDONS: AddonItem[] = [
     name: 'Advert renewal (30 days)',
     description: 'Keep your job advert live for another 30 days.',
     priceLabel: '£39',
-  },
-  {
-    id: 'extra-ai-assessments',
-    name: 'Extra 100 / 500 AI Assessments',
-    description: 'Assess more candidates once your monthly allowance runs out.',
-    priceLabel: '£25/£99',
-    buyable: true,
   },
   {
     id: 'oneoff-organic-social-promotion',
@@ -114,18 +116,6 @@ export const MONTHLY_ALLOWANCES: UsageAllowanceItem[] = [
 
 export const PLAN_LIMITS: UsageAllowanceItem[] = [
   {
-    id: 'extra-live-slot',
-    title: 'Extra Live slot',
-    status: 'enough_left',
-    remaining: 4,
-    remainingUnit: 'Left',
-    used: 6,
-    total: 10,
-    usedLabel: '6 of 10 used',
-    actionLabel: 'Post Job',
-    actionHref: '/recruiter/jobs',
-  },
-  {
     id: 'extra-employer-user',
     title: 'Extra employer user',
     status: 'none_left',
@@ -180,18 +170,6 @@ export const OTHER_PLAN_LIMITS_ONE_OFF: UsageAllowanceItem[] = [
     usedLabel: '1 of 2 used',
     actionLabel: 'Add a location',
     actionHref: '/recruiter/profile',
-  },
-  {
-    id: 'oneoff-extra-live-slot',
-    title: 'Extra Live slot',
-    status: 'enough_left',
-    remaining: 4,
-    remainingUnit: 'Left',
-    used: 6,
-    total: 10,
-    usedLabel: '6 of 10 used',
-    actionLabel: 'Post Job',
-    actionHref: '/recruiter/jobs',
   },
   {
     id: 'oneoff-advert-renewal',

@@ -293,6 +293,112 @@ describe("plan changes", () => {
     });
   });
 
+  describe("with extra live slots", () => {
+    const SLOT = BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL;
+
+    // the slot line comes first, since Stripe doesn't promise an order
+    const subscribeWithSlots = async (priceCode: BILLING_PRICE_CODE, quantity: number) => {
+      const line = { current_period_start: unix(PERIOD_START), current_period_end: unix(PERIOD_END) };
+      await subscribe(priceCode, {
+        items: {
+          object: "list",
+          data: [
+            { id: "si_slot", price: { id: await priceId(SLOT) }, quantity, ...line },
+            { id: "si_plan", price: { id: await priceId(priceCode) }, quantity: 1, ...line },
+          ],
+        },
+      });
+    };
+
+    const planRemoval = async (priceCode: BILLING_PRICE_CODE, from: number, to: number) => {
+      const plan = { price: await priceId(priceCode), quantity: 1 };
+      const slot = await priceId(SLOT);
+      fake.scheduleStore.set("sub_sched_slots", {
+        id: "sub_sched_slots",
+        status: "active",
+        phases: [
+          {
+            start_date: unix(PERIOD_START),
+            end_date: unix(PERIOD_END),
+            items: [plan, { price: slot, quantity: from }],
+          },
+          { start_date: unix(PERIOD_END), items: to > 0 ? [plan, { price: slot, quantity: to }] : [plan] },
+        ],
+      });
+      fake.subscriptionStore.get("sub_1")!.schedule = "sub_sched_slots";
+    };
+
+    it("upgrades the plan line and leaves the slots alone", async () => {
+      await subscribeWithSlots(BILLING_PRICE_CODE.BRONZE_ANNUAL, 2);
+
+      const preview = await previewPlanChange(tenant(), BILLING_PRICE_CODE.GOLD_ANNUAL, deps());
+      const result = await change(BILLING_PRICE_CODE.GOLD_ANNUAL);
+
+      const items = [{ id: "si_plan", price: await priceId(BILLING_PRICE_CODE.GOLD_ANNUAL) }];
+      expect(preview.addOns).toEqual([{ priceCode: SLOT, name: "Extra Live slot", quantity: 2 }]);
+      expect(fake.previewParams?.subscription_details.items).toEqual(items);
+      expect(fake.updateParams.at(-1)?.items).toEqual(items);
+      expect(result.subscription.tier).toBe(PLAN_TIER.GOLD);
+      expect((await getOverview(tenant())).entitlements.limits.liveJobs).toBe(32);
+    });
+
+    it.each([
+      ["some", 1, 31, [{ priceCode: SLOT, name: "Extra Live slot", quantity: 1 }]],
+      ["all", 0, 30, []],
+    ])("applies a planned removal of %s slots when upgrading", async (_label, left, limit, addOns) => {
+      await subscribeWithSlots(BILLING_PRICE_CODE.SILVER_ANNUAL, 3);
+      await planRemoval(BILLING_PRICE_CODE.SILVER_ANNUAL, 3, left);
+
+      const preview = await previewPlanChange(tenant(), BILLING_PRICE_CODE.GOLD_ANNUAL, deps());
+      await change(BILLING_PRICE_CODE.GOLD_ANNUAL);
+
+      const items = [
+        { id: "si_plan", price: await priceId(BILLING_PRICE_CODE.GOLD_ANNUAL) },
+        { id: "si_slot", quantity: left },
+      ];
+      expect(preview.addOns).toEqual(addOns);
+      expect(fake.previewParams?.subscription_details.items).toEqual(items);
+      expect(fake.updateParams.at(-1)?.items).toEqual(items);
+      expect((await getOverview(tenant())).entitlements.limits.liveJobs).toBe(limit);
+    });
+
+    it("keeps the slots now and after a downgrade, with VAT on every line", async () => {
+      await subscribeWithSlots(BILLING_PRICE_CODE.GOLD_ANNUAL, 2);
+
+      const preview = await previewPlanChange(tenant(), BILLING_PRICE_CODE.SILVER_ANNUAL, deps());
+      const result = await change(BILLING_PRICE_CODE.SILVER_ANNUAL, { prorationDate: null });
+
+      const tax_rates = [fake.taxRateStore[0].id];
+      const slots = { price: await priceId(SLOT), quantity: 2, tax_rates };
+      const [now, next] = fake.scheduleUpdateParams[0].phases;
+      expect(now.items).toEqual([
+        { price: await priceId(BILLING_PRICE_CODE.GOLD_ANNUAL), quantity: 1, tax_rates },
+        slots,
+      ]);
+      expect(next.items).toEqual([
+        { price: await priceId(BILLING_PRICE_CODE.SILVER_ANNUAL), quantity: 1, tax_rates },
+        slots,
+      ]);
+      expect(preview.addOns).toEqual([{ priceCode: SLOT, name: "Extra Live slot", quantity: 2 }]);
+      expect(result.subscription).toMatchObject({
+        tier: PLAN_TIER.GOLD,
+        pendingChange: { tier: PLAN_TIER.SILVER },
+      });
+    });
+
+    it("keeps a planned removal when a downgrade is scheduled on top", async () => {
+      await subscribeWithSlots(BILLING_PRICE_CODE.GOLD_ANNUAL, 3);
+      await planRemoval(BILLING_PRICE_CODE.GOLD_ANNUAL, 3, 1);
+
+      await change(BILLING_PRICE_CODE.SILVER_ANNUAL, { prorationDate: null });
+
+      const slot = await priceId(SLOT);
+      const [now, next] = fake.scheduleUpdateParams[0].phases;
+      expect(now.items[1]).toMatchObject({ price: slot, quantity: 3 });
+      expect(next.items[1]).toMatchObject({ price: slot, quantity: 1 });
+    });
+  });
+
   describe("refusals", () => {
     it.each([
       ["unticked terms", { acceptTerms: false }, 400],

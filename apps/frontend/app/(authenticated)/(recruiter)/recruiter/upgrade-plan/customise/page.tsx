@@ -75,6 +75,11 @@ export default function CustomisePlanPage() {
                 <span className="text-label-sm font-label-sm-strong! text-text-gray-secondary">
                   {addon.priceLabel}
                 </span>
+                {addon.priceNote && (
+                  <p className="text-body-xs text-text-gray-tertiary">
+                    {addon.priceNote}
+                  </p>
+                )}
               </div>
             </TableCell>
             <TableCell className="py-spacing-2xl px-spacing-2xl">

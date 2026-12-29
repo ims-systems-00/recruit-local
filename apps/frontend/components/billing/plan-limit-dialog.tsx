@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import {
   BUY_ASSESSMENTS_HREF,
+  BUY_SLOTS_HREF,
   PLAN_LIMIT_LABELS,
   useCanManageBilling,
 } from '@/services/billing';
@@ -30,6 +31,9 @@ export function PlanLimitDialog({
 }) {
   const canManage = useCanManageBilling();
   const isAssessments = limit.key === 'aiAssessmentsPerMonth';
+  // only a paid plan can have extra slots
+  const canAddSlots =
+    limit.key === 'liveJobs' && limit.tier !== PLAN_TIER.PAYG;
 
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
@@ -51,7 +55,9 @@ export function PlanLimitDialog({
               ? 'Get more AI assessments'
               : limit.tier === PLAN_TIER.PAYG && limit.limit === 0
                 ? 'Choose a plan or buy a Single pass'
-                : 'Upgrade your plan to continue'}
+                : canAddSlots
+                  ? 'You need another live slot'
+                  : 'Upgrade your plan to continue'}
           </AlertDialogTitle>
           <AlertDialogDescription className="text-body-sm text-text-gray-tertiary">
             {message}
@@ -64,14 +70,29 @@ export function PlanLimitDialog({
           {!canManage && (
             <p className="text-body-sm text-text-gray-tertiary">
               Only your organisation admin can{' '}
-              {isAssessments ? 'buy assessments or ' : ''}change the plan.
+              {isAssessments
+                ? 'buy assessments or '
+                : canAddSlots
+                  ? 'buy slots or '
+                  : ''}
+              change the plan.
             </p>
           )}
         </AlertDialogHeader>
         <AlertDialogFooter className="flex gap-spacing-2xl">
-          <AlertDialogCancel className="cursor-pointer flex-1 h-10 rounded-lg text-label-sm font-label-sm-strong! text-text-gray-secondary">
-            {canManage ? 'Not now' : 'Close'}
-          </AlertDialogCancel>
+          {canManage && canAddSlots ? (
+            <Button
+              asChild
+              variant="outline"
+              className="cursor-pointer flex-1 h-10 rounded-lg text-label-sm font-label-sm-strong! text-text-gray-secondary"
+            >
+              <Link href="/recruiter/upgrade-plan/plans">View plans</Link>
+            </Button>
+          ) : (
+            <AlertDialogCancel className="cursor-pointer flex-1 h-10 rounded-lg text-label-sm font-label-sm-strong! text-text-gray-secondary">
+              {canManage ? 'Not now' : 'Close'}
+            </AlertDialogCancel>
+          )}
           {canManage && (
             <Button
               asChild
@@ -81,10 +102,16 @@ export function PlanLimitDialog({
                 href={
                   isAssessments
                     ? BUY_ASSESSMENTS_HREF
-                    : '/recruiter/upgrade-plan'
+                    : canAddSlots
+                      ? BUY_SLOTS_HREF
+                      : '/recruiter/upgrade-plan'
                 }
               >
-                {isAssessments ? 'Buy assessments' : 'View plans'}
+                {isAssessments
+                  ? 'Buy assessments'
+                  : canAddSlots
+                    ? 'Buy a slot'
+                    : 'View plans'}
               </Link>
             </Button>
           )}

@@ -117,6 +117,36 @@ describe("getEntitlements", () => {
     expect(result).toMatchObject({ access: ENTITLEMENT_ACCESS.BLOCKED, usagePeriodStart: null });
   });
 
+  describe("extra live slots", () => {
+    const addOns = [{ priceCode: BILLING_PRICE_CODE.EXTRA_LIVE_SLOT_ANNUAL, priceVersion: 1, quantity: 2 }];
+
+    it("raises only the live vacancy limit", async () => {
+      const tenantId = new Types.ObjectId();
+      await subscribe(tenantId, { addOns });
+
+      expect((await getEntitlements(tenantId, NOW)).limits).toEqual({ ...PLAN_LIMITS[PLAN_TIER.SILVER], liveJobs: 12 });
+      expect(PLAN_LIMITS[PLAN_TIER.SILVER].liveJobs).toBe(10);
+    });
+
+    it("keeps slots during grace and drops them once blocked", async () => {
+      const inGrace = new Types.ObjectId();
+      const blocked = new Types.ObjectId();
+      const pastDue = { addOns, status: SUBSCRIPTION_STATUS.PAST_DUE };
+      await subscribe(inGrace, { ...pastDue, graceEndsAt: new Date(NOW.getTime() + DAY) });
+      await subscribe(blocked, { ...pastDue, graceEndsAt: new Date(NOW.getTime() - DAY) });
+
+      expect((await getEntitlements(inGrace, NOW)).limits.liveJobs).toBe(12);
+      expect((await getEntitlements(blocked, NOW)).limits).toEqual(PLAN_LIMITS[PLAN_TIER.PAYG]);
+    });
+
+    it("leaves an uncapped plan uncapped", async () => {
+      const tenantId = new Types.ObjectId();
+      await subscribe(tenantId, { addOns, tier: PLAN_TIER.ENTERPRISE });
+
+      expect((await getEntitlements(tenantId, NOW)).limits.liveJobs).toBeNull();
+    });
+  });
+
   it("lists only live features the tier includes", async () => {
     await Feature.create([
       { key: "live_jobs", label: "Live jobs", status: FEATURE_STATUS.LIVE, limitKey: "liveJobs", sortOrder: 1 },

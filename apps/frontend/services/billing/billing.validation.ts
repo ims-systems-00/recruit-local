@@ -1,6 +1,6 @@
 import * as yup from 'yup';
 import { BILLING_PRICE_CODE } from '@rl/types';
-import { MAX_PACKS_PER_CHECKOUT } from './billing.format';
+import { MAX_ADDONS_PER_PURCHASE, MAX_PACKS_PER_CHECKOUT } from './billing.format';
 
 const priceCode = yup
   .mixed<BILLING_PRICE_CODE>()
@@ -42,6 +42,29 @@ export const planChangeSchema = yup.object({
   acceptTerms,
   termsVersion,
   prorationDate: yup.number().integer().positive().nullable().defined(),
+});
+
+export const addOnPreviewSchema = yup.object({
+  priceCode,
+  quantity: yup
+    .number()
+    .integer()
+    .min(1)
+    .max(MAX_ADDONS_PER_PURCHASE)
+    .required(),
+});
+
+export const addOnPurchaseSchema = addOnPreviewSchema.shape({
+  currentQuantity: yup.number().integer().min(0).required(),
+  prorationDate: yup.number().integer().positive().required(),
+  acceptTerms,
+  termsVersion,
+});
+
+/** quantity is how many to keep from the next renewal. */
+export const addOnRenewalSchema = yup.object({
+  priceCode,
+  quantity: yup.number().integer().min(0).required(),
 });
 
 export const cancelSubscriptionSchema = yup.object({

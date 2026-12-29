@@ -12,6 +12,28 @@ export interface IPendingPlanChange {
   stripeScheduleId?: string | null;
 }
 
+/** An add-on billed on the same Stripe subscription as the plan. */
+export interface ISubscriptionAddOn {
+  priceCode: BILLING_PRICE_CODE;
+  priceVersion: number;
+  quantity: number;
+}
+
+/** What's left of the add-ons from the next renewal. */
+export interface IPendingAddOns {
+  effectiveAt: Date;
+  addOns: ISubscriptionAddOn[];
+}
+
+/** The renewal that was planned before an upgrade that isn't paid yet. */
+export interface IHeldRenewal {
+  /** The plan price it was planned on; it no longer applies once the plan has changed. */
+  fromPriceId: string;
+  planPriceId: string;
+  addOns: Array<{ priceId: string; quantity: number }>;
+  effectiveAt: Date;
+}
+
 export interface IBillingSubscriptionInput {
   tenantId: Types.ObjectId;
   tier: PLAN_TIER;
@@ -20,6 +42,7 @@ export interface IBillingSubscriptionInput {
   priceVersion: number;
   cataloguePriceId?: Types.ObjectId | null;
   interval: BILLING_INTERVAL;
+  addOns?: ISubscriptionAddOn[];
   status: SUBSCRIPTION_STATUS;
   currentPeriodStart?: Date | null;
   currentPeriodEnd?: Date | null;
@@ -30,6 +53,8 @@ export interface IBillingSubscriptionInput {
   canceledAt?: Date | null;
   endedAt?: Date | null;
   pendingChange?: IPendingPlanChange | null;
+  pendingAddOns?: IPendingAddOns | null;
+  heldRenewal?: IHeldRenewal | null;
   pastDueAt?: Date | null;
   graceEndsAt?: Date | null;
   /** Grace-period days already emailed about, so the hourly sweep never repeats one. */
@@ -57,6 +82,41 @@ const pendingChangeSchema = new Schema<IPendingPlanChange>(
   { _id: false }
 );
 
+const addOnSchema = new Schema<ISubscriptionAddOn>(
+  {
+    priceCode: { type: String, enum: Object.values(BILLING_PRICE_CODE), required: true },
+    priceVersion: { type: Number, required: true, min: 1 },
+    quantity: { type: Number, required: true, min: 1 },
+  },
+  { _id: false }
+);
+
+const pendingAddOnsSchema = new Schema<IPendingAddOns>(
+  {
+    effectiveAt: { type: Date, required: true },
+    addOns: { type: [addOnSchema], default: [] },
+  },
+  { _id: false }
+);
+
+const heldAddOnSchema = new Schema<IHeldRenewal["addOns"][number]>(
+  {
+    priceId: { type: String, required: true },
+    quantity: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
+const heldRenewalSchema = new Schema<IHeldRenewal>(
+  {
+    fromPriceId: { type: String, required: true },
+    planPriceId: { type: String, required: true },
+    addOns: { type: [heldAddOnSchema], default: [] },
+    effectiveAt: { type: Date, required: true },
+  },
+  { _id: false }
+);
+
 /** Local mirror of a Stripe subscription. Only webhook handlers write to it. */
 const billingSubscriptionSchema = new Schema<IBillingSubscriptionDoc>(
   {
@@ -67,6 +127,7 @@ const billingSubscriptionSchema = new Schema<IBillingSubscriptionDoc>(
     priceVersion: { type: Number, required: true, min: 1 },
     cataloguePriceId: { type: Schema.Types.ObjectId, ref: modelNames.CATALOGUE_PRICE, default: null },
     interval: { type: String, enum: Object.values(BILLING_INTERVAL), required: true },
+    addOns: { type: [addOnSchema], default: [] },
     status: { type: String, enum: Object.values(SUBSCRIPTION_STATUS), required: true },
     currentPeriodStart: { type: Date, default: null },
     currentPeriodEnd: { type: Date, default: null },
@@ -76,6 +137,8 @@ const billingSubscriptionSchema = new Schema<IBillingSubscriptionDoc>(
     canceledAt: { type: Date, default: null },
     endedAt: { type: Date, default: null },
     pendingChange: { type: pendingChangeSchema, default: null },
+    pendingAddOns: { type: pendingAddOnsSchema, default: null },
+    heldRenewal: { type: heldRenewalSchema, default: null },
     pastDueAt: { type: Date, default: null },
     graceEndsAt: { type: Date, default: null },
     graceRemindersSent: { type: [Number], default: [] },
