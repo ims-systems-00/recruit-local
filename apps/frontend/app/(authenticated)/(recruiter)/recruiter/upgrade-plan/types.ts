@@ -11,18 +11,14 @@ export interface AddonItem {
 
 export type AllowanceStatus = 'enough_left' | 'running_low' | 'none_left';
 
-export interface AttentionAllowanceItem {
-  id: string;
-  title: string;
-  statusText: string;
-  actionLabel: string;
-  actionHref: string;
-}
+/** What the viewer can do about AI assessments. */
+export type AssessmentsAccess = 'buy' | 'choose_plan' | 'ask_admin';
 
 export interface UsageAllowanceItem {
   id: string;
   title: string;
-  status: AllowanceStatus;
+  /** Left out when there's nothing to measure yet, so no badge shows. */
+  status?: AllowanceStatus;
   remaining: number;
   remainingUnit?: string;
   used: number;

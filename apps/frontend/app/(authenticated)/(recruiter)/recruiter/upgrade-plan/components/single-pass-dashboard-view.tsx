@@ -7,14 +7,16 @@ import { ArrowRight } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
-import { useCanManageBilling, usePricing } from '@/services/billing';
+import { useCanManageBilling, usePricing, useUsage } from '@/services/billing';
 import { useCreateJob } from '@/services/jobs/jobs.client';
 import UpgradePlanBreadcrumb from './upgrade-plan-breadcrumb';
 import AddonsComingSoonCard from './addons-coming-soon-card';
 import DashboardTabsList from './dashboard-tabs-list';
 import InvoicesTable from './invoices-table';
+import UsageAllowanceCard from './usage-allowance-card';
 import { useUpgradePlan } from '../context/upgrade-plan-context';
 import { MONTHLY_ADDONS, ONE_OFF_ADDONS } from '../data';
+import { extraAssessmentsCard } from '../usage-cards';
 
 type SinglePassTab = 'overview' | 'invoices';
 
@@ -29,6 +31,8 @@ export default function SinglePassDashboardView({
   const router = useRouter();
   const canManage = useCanManageBilling();
   const { pricing } = usePricing();
+  const { usage } = useUsage();
+  const assessments = usage?.aiAssessmentsPerMonth;
   const { setSelectedPlanId } = useUpgradePlan();
   const { onSubmit: createJob, isLoading: isCreatingJob } = useCreateJob();
   const [activeTab, setActiveTab] = useState<SinglePassTab>('overview');
@@ -139,6 +143,28 @@ export default function SinglePassDashboardView({
                 )}
               </div>
             </div>
+
+            {assessments && (
+              <section className="space-y-spacing-2xl">
+                <div className="space-y-spacing-3xs">
+                  <h3 className="text-label-md font-label-md-strong! text-text-gray-primary">
+                    Bought credits
+                  </h3>
+                  <p className="text-body-xs text-text-gray-tertiary">
+                    Extra AI assessments stay until you use them.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-spacing-3xl">
+                  <UsageAllowanceCard
+                    item={extraAssessmentsCard(
+                      assessments,
+                      onBuyAssessments ? 'buy' : 'ask_admin',
+                    )}
+                    onActionClick={onBuyAssessments}
+                  />
+                </div>
+              </section>
+            )}
 
             <AddonsComingSoonCard
               title="Monthly add-ons"

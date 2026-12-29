@@ -117,6 +117,8 @@ export interface PlanLimitUsage {
   limit: number | null;
   /** Bought units left on top of the limit, e.g. AI assessment packs. Only on limits that can be topped up. */
   extraRemaining?: number;
+  /** Bought units in the packs that still have some left. Sent with extraRemaining. */
+  extraTotal?: number;
 }
 
 /** Only limits the backend counts and enforces appear here. */

@@ -30,7 +30,7 @@ interface LimitDefinition {
   /** What to say when there's no paid plan. */
   noPlanMessage: (entitlements: Entitlements, limit: number) => string;
   /** Bought units on top of the cap, used once it's reached. */
-  extraRemaining?: (tenantId: TenantId, now: Date) => Promise<number>;
+  extra?: (tenantId: TenantId, now: Date) => Promise<{ remaining: number; total: number }>;
 }
 
 // add a limit here, then wrap its write in enforceLimit
@@ -70,7 +70,7 @@ const LIMITS: Partial<Record<PlanLimitKey, LimitDefinition>> = {
       singlePassEndsAt
         ? "You have no AI assessments left. Buy extra assessments or choose a plan on the Upgrade Plan page."
         : "AI assessments come with a paid plan. Choose one on the Upgrade Plan page.",
-    extraRemaining: (tenantId, now) => packBalance(tenantId, { now }),
+    extra: (tenantId, now) => packBalance(tenantId, { now }),
   },
 };
 
@@ -163,9 +163,9 @@ export const getRemaining = async (tenantId: TenantId, key: PlanLimitKey, { now 
 
   const [used, extra] = await Promise.all([
     definition.count(tenantId, entitlements),
-    definition.extraRemaining?.(tenantId, now) ?? 0,
+    definition.extra?.(tenantId, now),
   ]);
-  return { remaining: Math.max(0, limit - used) + extra, entitlements };
+  return { remaining: Math.max(0, limit - used) + (extra?.remaining ?? 0), entitlements };
 };
 
 /** Current use against every enforced limit, for the frontend's counters. */
@@ -174,12 +174,15 @@ export const getUsage = async (tenantId: TenantId, { now = new Date() }: { now?:
   const entries = await Promise.all(
     ENFORCED_KEYS.map(async (key) => {
       const definition = definitionOf(key);
-      const [used, extraRemaining] = await Promise.all([
+      const [used, extra] = await Promise.all([
         definition.count(tenantId, entitlements),
-        definition.extraRemaining?.(tenantId, now),
+        definition.extra?.(tenantId, now),
       ]);
       const usage: PlanLimitUsage = { used, limit: definition.limit(entitlements) };
-      if (extraRemaining !== undefined) usage.extraRemaining = extraRemaining;
+      if (extra) {
+        usage.extraRemaining = extra.remaining;
+        usage.extraTotal = extra.total;
+      }
       return [key, usage] as const;
     })
   );

@@ -1,28 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import {
-  AlertCircle,
-  ArrowUpRight,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import type { SubscriptionDto } from '@rl/types';
 import { cn, formatDate } from '@/lib/utils';
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import { useUsage } from '@/services/billing';
-import {
-  BOUGHT_CREDITS,
-  MONTHLY_ALLOWANCES,
-  PLAN_LIMITS,
-  USAGE_ATTENTION_ITEMS,
-} from '../data';
+import { BOUGHT_CREDITS, MONTHLY_ALLOWANCES, PLAN_LIMITS } from '../data';
 import { UsageAllowanceItem } from '../types';
+import { extraAssessmentsCard, monthlyAssessmentsCard } from '../usage-cards';
 import UsageAllowanceCard from './usage-allowance-card';
 import UsageEmptyStateCard from './usage-empty-state-card';
 
@@ -71,22 +57,6 @@ function AllowanceSectionGrid({
   );
 }
 
-// the pack total isn't tracked here, so the card shows what's left
-const extraAssessmentsCard = (
-  remaining: number,
-  canBuy: boolean,
-): UsageAllowanceItem => ({
-  id: 'extra-ai-assessments',
-  title: 'Extra AI assessments',
-  status: remaining === 0 ? 'none_left' : 'enough_left',
-  remaining,
-  remainingUnit: 'Left',
-  used: 0,
-  total: 0,
-  usedLabel: 'Used after your monthly allowance',
-  actionLabel: canBuy ? 'Buy more' : 'Ask your admin',
-});
-
 /** onBuyAssessments is left out for people who can't buy. */
 export default function UsageTabView({
   subscription,
@@ -95,16 +65,19 @@ export default function UsageTabView({
   subscription: SubscriptionDto;
   onBuyAssessments?: () => void;
 }) {
-  const [attentionOpen, setAttentionOpen] = useState(true);
   const { usage } = useUsage();
-  const extraAssessments = usage?.aiAssessmentsPerMonth?.extraRemaining;
+  const access = onBuyAssessments ? 'buy' : 'ask_admin';
+  const assessments = usage?.aiAssessmentsPerMonth;
+  const monthlyCard = assessments
+    ? monthlyAssessmentsCard(assessments, access)
+    : null;
+  const monthlyAllowances = monthlyCard
+    ? [monthlyCard, ...MONTHLY_ALLOWANCES]
+    : MONTHLY_ALLOWANCES;
   const boughtCredits =
-    extraAssessments === undefined
+    assessments?.extraRemaining === undefined
       ? BOUGHT_CREDITS
-      : [
-          extraAssessmentsCard(extraAssessments, !!onBuyAssessments),
-          ...BOUGHT_CREDITS,
-        ];
+      : [extraAssessmentsCard(assessments, access), ...BOUGHT_CREDITS];
 
   const planDisplayName = subscription.name.toLowerCase().includes('plan')
     ? subscription.name
@@ -173,62 +146,6 @@ export default function UsageTabView({
         </div>
       </div>
 
-      {/* Collapsible Attention Banner */}
-      {USAGE_ATTENTION_ITEMS.length > 0 && (
-        <Collapsible
-          open={attentionOpen}
-          onOpenChange={setAttentionOpen}
-          className="rounded-2xl border border-border-gray-secondary bg-bg-white p-spacing-2xl shadow-xs"
-        >
-          <CollapsibleTrigger className="flex w-full items-center justify-between gap-spacing-xl text-left cursor-pointer">
-            <div className="flex items-start gap-spacing-lg">
-              <AlertCircle className="size-5 text-fg-warning shrink-0 mt-0.5" />
-              <div className="space-y-spacing-3xs">
-                <p className="text-label-sm font-label-sm-strong! text-text-gray-primary">
-                  {USAGE_ATTENTION_ITEMS.length} allowances need attention
-                </p>
-                <p className="text-body-xs text-text-gray-tertiary">
-                  2 used up &middot; 1 running low
-                </p>
-              </div>
-            </div>
-            <span className="text-fg-gray-tertiary hover:text-text-gray-primary transition-colors">
-              {attentionOpen ? (
-                <ChevronUp className="size-4" />
-              ) : (
-                <ChevronDown className="size-4" />
-              )}
-            </span>
-          </CollapsibleTrigger>
-
-          <CollapsibleContent className="mt-spacing-2xl">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-spacing-xl">
-              {USAGE_ATTENTION_ITEMS.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-border-gray-secondary bg-bg-white p-spacing-xl flex items-start justify-between gap-spacing-md"
-                >
-                  <div className="space-y-spacing-3xs min-w-0">
-                    <p className="text-label-sm font-label-sm-strong! text-text-gray-primary">
-                      {item.title}
-                    </p>
-                    <p className="text-body-xs text-text-gray-tertiary">
-                      {item.statusText}
-                    </p>
-                  </div>
-                  <Link
-                    href={item.actionHref}
-                    className="text-label-xs font-label-xs-strong! text-text-brand-primary hover:underline shrink-0"
-                  >
-                    {item.actionLabel}
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      )}
-
       {/* Monthly allowances */}
       <section className="space-y-spacing-2xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-spacing-lg">
@@ -253,7 +170,8 @@ export default function UsageTabView({
         </div>
 
         <AllowanceSectionGrid
-          items={MONTHLY_ALLOWANCES}
+          items={monthlyAllowances}
+          onActionClick={onBuyAssessments}
           emptyTitle="You have no one time add-ons yet"
           emptyDescription="Add smaller extras like social promotion or job board distribution without changing your plan. You can remove them any time."
           emptyActionLabel="Browse Features"
